@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Player } from './cam.jsx'
-import { Icon, PageBar, AiChip, fmt, fmt1 } from './ui.jsx'
+import { Icon, PageBar, fmt, fmt1, dtk } from './ui.jsx'
+import { refImageFor } from './sim.js'
 import { JOBS, MODELS, SW_COLS, SHIFT, YEAR, elementsOf, jobById } from './data.js'
 import { analyze } from './ai.js'
 import { videoDb, useVideoUrl, uid } from './store.js'
@@ -54,53 +55,67 @@ export default function Anotasi(p) {
   return <Picker sources={sources} annotations={annotations} open={open} upload={upload} setSelId={setSelId} />
 }
 
+const STEPS = [
+  ['Pilih video', 'Rekaman observasi atau upload'],
+  ['Potong elemen', 'Otomatis, lalu rapikan bila perlu'],
+  ['Beri label', 'OK / NG per item check'],
+  ['Kirim review', 'Divalidasi SH, lalu melatih AI'],
+]
+const statusOf = (a, els) => {
+  if (!a) return { label: 'Belum dianotasi', cls: 'grey', btn: 'Mulai Anotasi' }
+  if (a.status !== 'Draft') return { label: a.status, cls: a.status === 'Final' ? 'ok' : 'blue', btn: 'Lihat' }
+  const total = (a.cycles.length || 5) * els
+  const done = Object.values(a.segs).filter((s) => s.saved).length
+  return { label: `Draft · ${Math.round((done / total) * 100)}%`, cls: 'warn', btn: 'Lanjutkan' }
+}
+
 function Picker({ sources, annotations, open, upload, setSelId }) {
   const [jobId, setJobId] = useState('J09')
   const [model, setModel] = useState('Fortuner')
   const fRef = useRef(null)
+  const latest = (srcId) => annotations.find((a) => a.srcId === srcId)
   return (
     <main className="page">
       <PageBar crumbs={['SW Schedule', 'Training AI', 'Anotasi Video']} title="Anotasi Video" chip={`Annotator: ${ANNOTATOR}`} />
-      <div className="banner ai mt-s"><Icon name="info" size={14} /> AI belajar dari anotasi: tandai potongan tiap elemen kerja per siklus, beri label OK/NG per item check, lalu kirim untuk review. Label yang divalidasi SH masuk dataset dan dipakai melatih ulang model job tersebut.</div>
+      <ol className="how mt">
+        {STEPS.map(([t, d], i) => <li key={t}><span className="how-n">{i + 1}</span><div><b>{t}</b><span>{d}</span></div></li>)}
+      </ol>
       <div className="an-pick mt">
         <section className="card">
-          <b>Pilih video untuk dianotasi</b>
-          <table className="grid mt-s">
-            <thead><tr><th>Video</th><th>Job</th><th>Model</th><th>Durasi</th><th>Sumber</th><th /></tr></thead>
-            <tbody>
-              {sources.map((s) => (
-                <tr key={s.id}><td className="b">{s.code}</td><td>{jobById(s.jobId).name}</td><td>{s.model}</td><td>{fmt(s.dur)}</td><td className="small">{s.id.startsWith('S') ? 'Contoh (simulasi)' : s.id.startsWith('O') ? 'Observasi Video AI' : 'Upload'}</td>
-                  <td><button className="btn primary sm" onClick={() => open(s)}>Anotasi</button></td></tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="row gap wrap mt upl">
-            <b className="small">Upload video lain:</b>
-            <select value={jobId} onChange={(e) => setJobId(e.target.value)}>{JOBS.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}</select>
-            <select value={model} onChange={(e) => setModel(e.target.value)}>{MODELS.map((m) => <option key={m}>{m}</option>)}</select>
-            <button className="btn ghost sm" onClick={() => fRef.current.click()}><Icon name="upload" size={13} /> Pilih file video</button>
-            <input ref={fRef} type="file" accept="video/*" hidden onChange={(e) => upload(e, jobId, model)} />
-          </div>
+          <h2 className="sec-h">Video siap dianotasi</h2>
+          <ul className="vid-list">
+            {sources.map((s) => {
+              const a = latest(s.id)
+              const st = statusOf(a, elementsOf(s.jobId).length)
+              const j = jobById(s.jobId)
+              return (
+                <li key={s.id}>
+                  <img src={refImageFor(s.sim?.variant ?? 1)} alt="" className="vid-thumb" />
+                  <div className="vid-info">
+                    <b>{j.name} · {s.model}</b>
+                    <span className="muted small">{s.code} · {fmt(s.dur)} · {s.id.startsWith('S') ? 'Contoh (simulasi)' : s.id.startsWith('O') ? 'Dari observasi Video AI' : 'Upload'}</span>
+                  </div>
+                  <span className={`st-pill ${st.cls}`}>{st.label}</span>
+                  <button className={`btn ${st.btn === 'Lihat' ? 'ghost' : 'primary'}`} onClick={() => (a && a.status !== 'Draft' ? setSelId(a.id) : open(s))}>{st.btn}</button>
+                </li>
+              )
+            })}
+          </ul>
         </section>
         <section className="card">
-          <b>Riwayat anotasi</b>
-          <table className="grid mt-s">
-            <thead><tr><th>Video</th><th>Job</th><th>Label</th><th>Status</th></tr></thead>
-            <tbody>
-              {annotations.map((a) => (
-                <tr key={a.id} className="click" onClick={() => setSelId(a.id)}>
-                  <td className="small">{a.code}</td><td>{jobById(a.jobId).name}</td><td>{Object.values(a.segs).filter((s) => s.saved).length} segmen</td>
-                  <td><span className={`st-pill ${a.status === 'Draft' ? 'warn' : a.status === 'Final' ? 'ok' : 'blue'}`}>{a.status}</span></td>
-                </tr>
-              ))}
-              {!annotations.length && <tr><td colSpan={4} className="muted small">Belum ada anotasi.</td></tr>}
-            </tbody>
-          </table>
+          <h2 className="sec-h">Upload video lain</h2>
+          <p className="muted small">Rekaman 5 siklus dari posisi kamera yang terdaftar. MP4 / MOV, maks 200 MB.</p>
+          <label className="fld">Job / Pos<select value={jobId} onChange={(e) => setJobId(e.target.value)}>{JOBS.map((j) => <option key={j.id} value={j.id}>{j.name} · {j.pos}</option>)}</select></label>
+          <label className="fld mt-s">Model kendaraan<select value={model} onChange={(e) => setModel(e.target.value)}>{MODELS.map((m) => <option key={m}>{m}</option>)}</select></label>
+          <button className="btn ghost block mt" onClick={() => fRef.current.click()}><Icon name="upload" size={15} /> Pilih file video</button>
+          <input ref={fRef} type="file" accept="video/*" hidden onChange={(e) => upload(e, jobId, model)} />
         </section>
       </div>
     </main>
   )
 }
+
+const ITEM_HELP = { uk: 'Urutan sesuai TSKK?', fs: 'Gerakan sesuai standar FS?', kp: 'Key point EIS / SOP dipenuhi?' }
 
 function Editor({ a, setA, onBack, aiModels, setReview, notify }) {
   const job = jobById(a.jobId)
@@ -111,67 +126,95 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify }) {
   const [rate, setRate] = useState(1)
   const [cyc, setCyc] = useState(1)
   const [elNo, setElNo] = useState(1)
+  const [loopSeg, setLoopSeg] = useState(false)
   const [boxMode, setBoxMode] = useState(false)
   const [drag, setDrag] = useState(null)
   const [areaTag, setAreaTag] = useState(AREA_TAGS[0])
+  const [showArea, setShowArea] = useState(false)
   const [, force] = useState(0)
   const last = useRef(0)
   const ro = a.status !== 'Draft'
-  const onTime = useCallback((x) => { const n = performance.now(); if (n - last.current > 120) { last.current = n; setT(x) } }, [])
+  const hasCycles = a.cycles.length > 0
 
-  // usulan AI untuk dibandingkan dengan label annotator
   const ai = useMemo(() => {
-    const cycles = a.cycles.length ? a.cycles.map((c) => ({ ...c, sec: c.end - c.start })) : [{ c: 1, start: 0, end: a.video.dur, sec: a.video.dur }]
+    const cycles = hasCycles ? a.cycles.map((c) => ({ ...c, sec: c.end - c.start })) : [{ c: 1, start: 0, end: a.video.dur, sec: a.video.dur }]
     return analyze({ jobId: a.jobId, model: a.model, cycles, aiModel: aiModels[a.jobId], seed: a.srcId })
-  }, [a.jobId, a.model, a.srcId, a.cycles, a.video.dur, aiModels])
+  }, [a.jobId, a.model, a.srcId, a.cycles, a.video.dur, aiModels, hasCycles])
 
   const k = `${cyc}|${elNo}`
-  const seg = a.segs[k] || { start: null, end: null, labels: {}, note: '', area: [] }
-  const setSeg = (patch) => setA((x) => ({ ...x, segs: { ...x.segs, [k]: { ...(x.segs[k] || { start: null, end: null, labels: {}, note: '', area: [] }), ...patch, saved: false } } }))
-  const cycleDef = a.cycles.find((c) => c.c === cyc)
+  const EMPTY = { start: null, end: null, labels: {}, note: '', area: [] }
+  const seg = a.segs[k] || EMPTY
+  const complete = (s) => s && s.start != null && s.end != null && SW_COLS.every((c) => s.labels?.[c.key]) && (!SW_COLS.some((c) => s.labels[c.key] === 'NG') || !!s.note?.trim())
+  // label tersimpan otomatis; segmen "selesai" bila semua item terisi (+ alasan bila NG)
+  const setSeg = (patch) => setA((x) => {
+    const cur = { ...(x.segs[k] || EMPTY), ...patch }
+    cur.saved = complete(cur)
+    return { ...x, segs: { ...x.segs, [k]: cur } }
+  })
   const total = a.cycles.length * els.length
   const labeled = Object.values(a.segs).filter((s) => s.saved).length
-  const labeledCyc = els.filter((e) => a.segs[`${cyc}|${e.no}`]?.saved).length
-  const fullCycles = a.cycles.filter((c) => els.every((e) => a.segs[`${c.c}|${e.no}`]?.saved)).length
+  const cycDone = (c) => els.filter((e) => a.segs[`${c}|${e.no}`]?.saved).length
+  const fullCycles = a.cycles.filter((c) => cycDone(c.c) === els.length).length
+  const cycleDef = a.cycles.find((c) => c.c === cyc)
+  const curEl = els.find((e) => e.no === elNo)
+
+  // pemutar: loop segmen terpilih bila diminta
+  const loop = useMemo(() => (loopSeg && seg.start != null && seg.end != null ? [seg.start, seg.end] : null), [loopSeg, seg.start, seg.end])
+  const onTime = useCallback((x) => {
+    const n = performance.now()
+    if (loop && x >= loop[1]) pRef.current?.seek(loop[0])
+    if (n - last.current > 120) { last.current = n; setT(x) }
+  }, [loop])
 
   function autoCut() {
     const dur = a.video.dur
-    const cycles = a.cycles.length ? a.cycles : Array.from({ length: 5 }, (_, i) => ({ c: i + 1, start: Math.round((dur / 5) * i * 10) / 10, end: Math.round((dur / 5) * (i + 1) * 10) / 10 }))
+    const cycles = hasCycles ? a.cycles : Array.from({ length: 5 }, (_, i) => ({ c: i + 1, start: Math.round((dur / 5) * i * 10) / 10, end: Math.round((dur / 5) * (i + 1) * 10) / 10 }))
     const r = analyze({ jobId: a.jobId, model: a.model, cycles: cycles.map((c) => ({ ...c, sec: c.end - c.start })), aiModel: aiModels[a.jobId], seed: a.srcId })
     setA((x) => {
       const segs = { ...x.segs }
-      r.segments.forEach((cy, i) => cy.forEach((s) => { const kk = `${i + 1}|${s.elNo}`; if (!segs[kk]?.saved) segs[kk] = { ...(segs[kk] || { labels: {}, note: '', area: [] }), start: s.start, end: s.end, auto: true } }))
+      r.segments.forEach((cy, i) => cy.forEach((s) => { const kk = `${i + 1}|${s.elNo}`; if (!segs[kk]?.saved) segs[kk] = { ...(segs[kk] || EMPTY), start: s.start, end: s.end, auto: true } }))
       return { ...x, cycles, segs }
     })
-    notify('Potongan otomatis dipasang – periksa & rapikan batas tiap elemen')
+    pick(1, 1, r.segments[0]?.[0]?.start ?? 0)
+    notify(`Video dipotong jadi ${cycles.length} siklus × ${els.length} elemen. Periksa tiap elemen lalu beri label.`)
   }
 
-  function mark(which) {
+  function pick(c, e, seekTo) {
+    setCyc(c); setElNo(e)
+    const s = a.segs[`${c}|${e}`]
+    const tt = seekTo ?? s?.start
+    if (tt != null) pRef.current?.seek(tt)
+  }
+
+  function setBound(which) {
     const now = Math.round((pRef.current?.time() || 0) * 10) / 10
-    if (!a.cycles.length) return notify('Pasang siklus dulu (Pakai Potongan Otomatis) atau tandai di timeline siklus.', 'warn')
-    if (which === 'start') setSeg({ start: now, end: seg.end != null && seg.end > now ? seg.end : null })
-    else { if (seg.start == null || now <= seg.start) return notify('Selesai harus setelah Mulai', 'warn'); setSeg({ end: now }) }
+    if (which === 'start') {
+      if (seg.end != null && now >= seg.end) return notify('Awal harus sebelum akhir elemen', 'warn')
+      setSeg({ start: now })
+    } else {
+      if (seg.start != null && now <= seg.start) return notify('Akhir harus setelah awal elemen', 'warn')
+      setSeg({ end: now })
+    }
   }
 
-  function save(goNext) {
-    if (seg.start == null || seg.end == null) return notify('Tandai Mulai dan Selesai segmen dulu', 'warn')
-    const miss = SW_COLS.filter((c) => !seg.labels[c.key])
-    if (miss.length) return notify(`Pilih OK/NG untuk ${miss.map((c) => c.short).join(', ')}`, 'warn')
-    if (SW_COLS.some((c) => seg.labels[c.key] === 'NG') && !seg.note.trim()) return notify('Alasan NG wajib diisi', 'warn')
-    setA((x) => ({ ...x, segs: { ...x.segs, [k]: { ...seg, saved: true } } }))
-    if (goNext) next()
-    else notify(`Label elemen ${elNo} · C${cyc} tersimpan`)
-  }
   function next() {
-    if (elNo < els.length) setElNo(elNo + 1)
-    else if (cyc < a.cycles.length) { setCyc(cyc + 1); setElNo(1) }
-    const nk = elNo < els.length ? `${cyc}|${elNo + 1}` : `${cyc + 1}|1`
-    const ns = a.segs[nk]
-    if (ns?.start != null) pRef.current?.seek(ns.start)
+    if (elNo < els.length) return pick(cyc, elNo + 1)
+    if (cyc < a.cycles.length) return pick(cyc + 1, 1)
+    notify('Ini elemen terakhir. Kirim untuk review bila sudah selesai.')
+  }
+  function prev() {
+    if (elNo > 1) return pick(cyc, elNo - 1)
+    if (cyc > 1) pick(cyc - 1, els.length)
+  }
+
+  function acceptAi() {
+    const labels = {}
+    for (const c of SW_COLS) { const s = ai.cells[`${elNo}|${c.key}`]; if (s.ai !== 'MANUAL') labels[c.key] = s.ai }
+    setSeg({ labels: { ...seg.labels, ...labels }, note: seg.note || (Object.values(labels).includes('NG') ? ai.cells[`${elNo}|${SW_COLS.find((c) => labels[c.key] === 'NG').key}`].detail : '') })
   }
 
   function submit() {
-    if (!fullCycles) return notify('Lengkapi label minimal 1 siklus penuh sebelum kirim review', 'warn')
+    if (!fullCycles) return notify('Lengkapi label minimal 1 siklus penuh dulu', 'warn')
     const items = []
     for (const [kk, s] of Object.entries(a.segs)) {
       if (!s.saved) continue
@@ -186,9 +229,8 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify }) {
     notify(`${items.length} label dikirim ke Review & Validasi`)
   }
 
-  // gambar kotak area di atas player
   const boxEvt = {
-    onPointerDown: (e) => { if (!boxMode || ro) return; const r = e.currentTarget.getBoundingClientRect(); setDrag({ r, x0: (e.clientX - r.left) / r.width, y0: (e.clientY - r.top) / r.height, x1: (e.clientX - r.left) / r.width, y1: (e.clientY - r.top) / r.height }) },
+    onPointerDown: (e) => { if (!boxMode || ro) return; const r = e.currentTarget.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; setDrag({ r, x0: x, y0: y, x1: x, y1: y }) },
     onPointerMove: (e) => { if (!drag) return; setDrag((d) => ({ ...d, x1: (e.clientX - d.r.left) / d.r.width, y1: (e.clientY - d.r.top) / d.r.height })) },
     onPointerUp: () => {
       if (!drag) return
@@ -197,109 +239,161 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify }) {
       if (b.w > 2 && b.h > 2) setSeg({ area: [...(seg.area || []), b] })
     },
   }
-  const curEl = els.find((e) => e.no === elNo)
   const playing = pRef.current?.playing?.()
+  const togglePlay = () => { playing ? pRef.current.pause() : pRef.current.play(); setTimeout(() => force((x) => x + 1), 30) }
   const diff = SW_COLS.filter((c) => seg.labels[c.key] && ai.cells[`${elNo}|${c.key}`]?.ai !== 'MANUAL' && seg.labels[c.key] !== ai.cells[`${elNo}|${c.key}`]?.ai).length
-  const same = SW_COLS.filter((c) => seg.labels[c.key] && seg.labels[c.key] === ai.cells[`${elNo}|${c.key}`]?.ai).length
+  const hasNg = SW_COLS.some((c) => seg.labels[c.key] === 'NG')
+  const step = !hasCycles ? 2 : ro ? 4 : 3
+  const segStatus = (s) => (s?.saved ? (Object.values(s.labels).includes('NG') ? 'ng' : 'ok') : 'todo')
+
+  // timeline siklus terpilih: blok elemen proporsional terhadap durasi
+  const cs = cycleDef?.start ?? 0
+  const ce = cycleDef?.end ?? a.video.dur
+  const pct = (x) => `${Math.max(0, Math.min(100, ((x - cs) / (ce - cs || 1)) * 100))}%`
 
   return (
-    <main className="page">
-      <PageBar crumbs={['SW Schedule', 'Training AI', 'Anotasi Video']} title="Anotasi Video" chip={`Annotator: ${a.annotator}`}
-        right={<button className="btn ghost" onClick={onBack}><Icon name="back" size={14} /> Daftar video</button>} />
+    <main className="page an">
+      <PageBar crumbs={['SW Schedule', 'Training AI', 'Anotasi Video']} title="Anotasi Video" chip={`${job.name} · ${a.model} · ${a.code}`}
+        right={<div className="row gap"><ol className="mini-steps">{STEPS.map(([s], i) => <li key={s} className={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><span>{i + 1 < step ? <Icon name="check" size={12} stroke={3} /> : i + 1}</span>{s}</li>)}</ol>
+          <button className="btn ghost" onClick={onBack}><Icon name="back" size={14} /> Daftar video</button></div>} />
+
       <div className="an-grid mt">
         <div className="col">
-          <div className="card info-row">
-            {[['Video', a.code], ['Job', job.name], ['Model', a.model], ['Operator', a.operator], ['Direkam', `${a.day} Des ${YEAR} · Shift ${SHIFT}`]].map(([l, v]) => <div key={l}><span>{l}</span><b>{v}</b></div>)}
-            <span className={`st-pill ${a.status === 'Draft' ? 'warn' : a.status === 'Final' ? 'ok' : 'blue'}`}>Status: {a.status}</span>
-          </div>
-          <div className="card mt-s">
+          <div className="card pad-s">
             <Player ref={pRef} url={url} sim={a.video.sim} rate={rate} onTime={onTime} className="an-player">
               <div className={`box-layer ${boxMode ? 'on' : ''}`} {...boxEvt}>
                 {(seg.area || []).map((b, i) => <div key={i} className={`abox t${AREA_TAGS.indexOf(b.tag)}`} style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}><span>{b.tag}</span></div>)}
                 {drag && <div className="abox draw" style={{ left: `${Math.min(drag.x0, drag.x1) * 100}%`, top: `${Math.min(drag.y0, drag.y1) * 100}%`, width: `${Math.abs(drag.x1 - drag.x0) * 100}%`, height: `${Math.abs(drag.y1 - drag.y0) * 100}%` }} />}
               </div>
-              {curEl && <div className="el-label">Elemen {curEl.no} · {curEl.el}</div>}
+              {hasCycles && curEl && <div className="el-label">C{cyc} · Elemen {curEl.no} · {curEl.kata} {curEl.name}</div>}
+              {boxMode && <div className="box-hint">Seret di video untuk menandai area: {areaTag}</div>}
             </Player>
-            <div className="row gap-s wrap mt-s">
-              <button className="btn ghost sm" onClick={() => pRef.current.seek(pRef.current.time() - 1 / 30)}><Icon name="frameprev" size={13} /> -1 frame</button>
-              <button className="btn ghost sm" onClick={() => { playing ? pRef.current.pause() : pRef.current.play(); setTimeout(() => force((x) => x + 1), 30) }}><Icon name={playing ? 'stop' : 'play'} size={13} /> {playing ? 'Pause' : 'Play'}</button>
-              <button className="btn ghost sm" onClick={() => pRef.current.seek(pRef.current.time() + 1 / 30)}>+1 frame <Icon name="framenext" size={13} /></button>
-              <button className="btn ghost sm" onClick={() => setRate(rate === 1 ? 0.5 : rate === 0.5 ? 2 : 1)}>{rate}x</button>
-              <span className="grow" /><b className="small">{fmt1(t)} / {fmt(a.video.dur)}</b>
+            <div className="ctl">
+              <button className="icon-btn lg" aria-label="Mundur 1 frame" title="Mundur 1 frame" onClick={() => pRef.current.seek(pRef.current.time() - 1 / 30)}><Icon name="frameprev" size={18} /></button>
+              <button className="play-btn" aria-label={playing ? 'Jeda' : 'Putar'} onClick={togglePlay}><Icon name={playing ? 'stop' : 'play'} size={20} /></button>
+              <button className="icon-btn lg" aria-label="Maju 1 frame" title="Maju 1 frame" onClick={() => pRef.current.seek(pRef.current.time() + 1 / 30)}><Icon name="framenext" size={18} /></button>
+              <span className="seg sm">{[0.5, 1, 2].map((r) => <button key={r} className={rate === r ? 'on' : ''} onClick={() => setRate(r)}>{r}×</button>)}</span>
+              {hasCycles && <label className="row gap-s small"><input type="checkbox" checked={loopSeg} onChange={(e) => { setLoopSeg(e.target.checked); if (e.target.checked && seg.start != null) { pRef.current.seek(seg.start); pRef.current.play(); setTimeout(() => force((x) => x + 1), 30) } }} /> Ulangi elemen ini</label>}
+              <span className="grow" /><b className="tnum">{fmt1(t)} / {fmt(a.video.dur)}</b>
             </div>
-            {!ro && (
-              <div className="row gap-s wrap mt-s tools">
-                <span className="small">Alat:</span>
-                <button className="btn outline sm" onClick={() => mark('start')}><Icon name="bracketL" size={13} /> Tandai Awal</button>
-                <button className="btn outline sm" onClick={() => mark('end')}><Icon name="bracketR" size={13} /> Tandai Akhir</button>
-                <button className={`btn sm ${boxMode ? 'primary' : 'outline'}`} onClick={() => setBoxMode(!boxMode)}><Icon name="box" size={13} /> Kotak Area</button>
-                {boxMode && <select className="sm" value={areaTag} onChange={(e) => setAreaTag(e.target.value)}>{AREA_TAGS.map((x) => <option key={x}>{x}</option>)}</select>}
-                {boxMode && seg.area?.length > 0 && <button className="link small" onClick={() => setSeg({ area: [] })}>hapus kotak</button>}
-                <button className="btn ghost sm" onClick={autoCut}>Pakai Potongan Otomatis</button>
+
+            {hasCycles && (
+              <div className="tl2">
+                <div className="tl2-cyc" role="tablist" aria-label="Siklus">
+                  {a.cycles.map((c) => {
+                    const d = cycDone(c.c)
+                    return (
+                      <button key={c.c} role="tab" aria-selected={c.c === cyc} className={`${c.c === cyc ? 'on' : ''} ${d === els.length ? 'full' : ''}`} onClick={() => pick(c.c, 1)}>
+                        <b>Siklus {c.c}</b><span>{d === els.length ? <><Icon name="check" size={11} stroke={3} /> lengkap</> : `${d}/${els.length} elemen`}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="tl2-track" aria-label={`Elemen siklus ${cyc}`}>
+                  {els.map((e) => {
+                    const s = a.segs[`${cyc}|${e.no}`]
+                    if (!s || s.start == null || s.end == null) return null
+                    return (
+                      <button key={e.no} className={`blk ${segStatus(s)} ${e.no === elNo ? 'on' : ''}`} style={{ left: pct(s.start), width: `calc(${pct(s.end)} - ${pct(s.start)})` }}
+                        onClick={() => pick(cyc, e.no)} title={`${e.no}. ${e.kata} ${e.name}`} aria-label={`Elemen ${e.no} ${e.kata} ${e.name}`}>
+                        {e.no}{s.saved && <Icon name={segStatus(s) === 'ng' ? 'x' : 'check'} size={11} stroke={3} />}
+                      </button>
+                    )
+                  })}
+                  {t >= cs && t <= ce && <span className="playhead" style={{ left: pct(t) }} />}
+                </div>
+                <div className="tl2-legend"><span className="lg ok">Label OK</span><span className="lg ng">Ada NG</span><span className="lg">Belum dilabel</span><span className="muted">Klik blok untuk memilih elemen</span></div>
               </div>
             )}
-            {boxMode && <div className="muted xs mt-s">Seret di atas video untuk menggambar kotak area ({areaTag}).</div>}
-          </div>
-
-          <div className="card mt-s">
-            <b>Timeline anotasi</b>
-            <div className="tl-row"><span>Siklus</span>
-              <div className="tl-cells">
-                {a.cycles.length ? a.cycles.map((c) => <button key={c.c} className={`cyc ${c.c === cyc ? 'on' : ''}`} onClick={() => { setCyc(c.c); pRef.current.seek(c.start) }}>C{c.c}<small>{fmt(c.start)}–{fmt(c.end)}</small></button>)
-                  : <span className="muted small">Belum ada siklus – klik "Pakai Potongan Otomatis".</span>}
-              </div></div>
-            <div className="tl-row"><span>Elemen (C{cyc})</span>
-              <div className="tl-cells">
-                {els.map((e) => {
-                  const s = a.segs[`${cyc}|${e.no}`]
-                  const ng = s?.saved && Object.values(s.labels).includes('NG')
-                  const cls = s?.saved ? (ng ? 'ng' : 'ok') : s?.start != null ? 'pend' : ''
-                  return <button key={e.no} className={`elc ${cls} ${e.no === elNo ? 'on' : ''}`} title={e.el} onClick={() => { setElNo(e.no); if (s?.start != null) pRef.current.seek(s.start) }}>
-                    {s?.saved ? (ng ? '✗ ' : '✓ ') : s?.start != null ? '⚠ ' : ''}{e.no}</button>
-                })}
-              </div></div>
-            <div className="tl-row"><span>Area</span>
-              <div className="tl-cells">{els.map((e) => { const s = a.segs[`${cyc}|${e.no}`]; return <span key={e.no} className={`arc ${s?.area?.length ? 'has' : ''}`}>{s?.area?.length ? [...new Set(s.area.map((b) => b.tag.split(' ')[0]))].join(' + ') : '–'}</span> })}</div></div>
-            <div className="row gap-s mt-s small"><span className="lg ok">Label OK</span><span className="lg ng">Label NG</span><span className="lg">Belum dilabel</span><span className="muted">⚠ = segmen dipotong, label belum disimpan</span></div>
           </div>
         </div>
 
         <div className="col">
-          <div className="card">
-            <div className="row between"><b>Progres anotasi</b><span className="muted small">{labeledCyc} / {els.length} elemen · C{cyc}</span></div>
-            <div className="meter mt-s"><div className="blue" style={{ width: `${total ? (labeled / total) * 100 : 0}%` }} /></div>
-            <div className="muted xs">Total {labeled}/{total || els.length * 5} segmen · {fullCycles} siklus lengkap</div>
-          </div>
-          <div className="card mt-s">
-            <b>Label segmen terpilih</b>
-            <label className="fld mt-s">Elemen kerja (dari TSKK)
-              <select value={elNo} onChange={(e) => setElNo(Number(e.target.value))}>{els.map((e) => <option key={e.no} value={e.no}>{e.no} · {e.el}</option>)}</select></label>
-            <div className="three mt-s">
-              <label className="fld">Mulai<input readOnly value={seg.start != null ? fmt1(seg.start) : '--'} /></label>
-              <label className="fld">Selesai<input readOnly value={seg.end != null ? fmt1(seg.end) : '--'} /></label>
-              <label className="fld">Durasi<input readOnly value={seg.start != null && seg.end != null ? `${String(Math.round((seg.end - seg.start) * 10) / 10).replace('.', ',')} dtk` : '--'} /></label>
+          {!hasCycles ? (
+            <div className="card start-card">
+              <span className="big-ic blue"><Icon name="layers" size={30} /></span>
+              <h2>Langkah 1 · Potong video per elemen</h2>
+              <p className="muted">Video dibagi menjadi {5} siklus, lalu tiap siklus dipotong menjadi {els.length} elemen kerja sesuai TSKK {job.name}. Batas tiap elemen bisa dirapikan setelahnya.</p>
+              <button className="btn primary big block" onClick={autoCut}><Icon name="sparkle" size={16} /> Potong Otomatis</button>
+              <ol className="small left muted">{els.map((e) => <li key={e.no}>{e.kata} {e.name}</li>)}</ol>
             </div>
-            {cycleDef && seg.start == null && <div className="muted xs">Putar ke awal elemen lalu klik Tandai Awal / Tandai Akhir.</div>}
-            <b className="small mt db">Hasil per item check</b>
-            {SW_COLS.map((c) => (
-              <div key={c.key} className="lab-row">
-                <div><div className="small">{c.short}</div><AiChip cell={ai.cells[`${elNo}|${c.key}`]} /></div>
-                <span className="confirm lg">
-                  {['OK', 'NG'].map((v) => <button key={v} disabled={ro} className={seg.labels[c.key] === v ? `on ${v.toLowerCase()}` : ''} onClick={() => setSeg({ labels: { ...seg.labels, [c.key]: v } })}>{v}</button>)}
-                </span>
+          ) : (
+            <div className="card lab-card">
+              <div className="lab-head">
+                <button className="icon-btn lg" aria-label="Elemen sebelumnya" onClick={prev} disabled={cyc === 1 && elNo === 1}><Icon name="back" size={18} /></button>
+                <div className="grow">
+                  <span className="muted small">Siklus {cyc} · Elemen {elNo} dari {els.length}</span>
+                  <h2>{curEl.kata} <span>{curEl.name}</span></h2>
+                </div>
+                <button className="icon-btn lg" aria-label="Elemen berikutnya" onClick={next}><Icon name="next" size={18} /></button>
               </div>
-            ))}
-            {(same + diff) > 0 && <div className={`cmp ${diff ? 'diff' : ''}`}>Label Anda sama dengan AI pada {same} item, berbeda pada {diff} item.{diff ? ' Label yang berbeda diprioritaskan di review.' : ''}</div>}
-            <label className="fld mt-s">Alasan NG (wajib bila NG)
-              <textarea rows={2} disabled={ro} value={seg.note} onChange={(e) => setSeg({ note: e.target.value })} placeholder="mis. Ambil pillar sebelum fitting anchor cover" /></label>
-            {!ro && <div className="row gap-s mt-s">
-              <button className="btn primary grow" onClick={() => save(false)}>Simpan Label</button>
-              <button className="btn outline grow" onClick={() => save(true)}>Segmen Berikutnya <Icon name="next" size={13} /></button>
-            </div>}
-            {seg.saved && <div className="txt-ok xs mt-s">✓ Label tersimpan</div>}
+
+              <div className="bounds">
+                {[['start', 'Awal'], ['end', 'Akhir']].map(([w, l]) => (
+                  <div key={w} className="bound">
+                    <span className="small muted">{l} elemen</span>
+                    <b className="tnum">{seg[w] != null ? fmt1(seg[w]) : '--'}</b>
+                    {!ro && <button className="btn outline sm" onClick={() => setBound(w)}>Set ke {fmt1(t)}</button>}
+                  </div>
+                ))}
+                <div className="bound"><span className="small muted">Durasi</span><b className="tnum">{seg.start != null && seg.end != null ? dtk(seg.end - seg.start) : '--'}</b></div>
+              </div>
+
+              <div className="row between mt">
+                <b>Hasil per item check</b>
+                {!ro && <button className="btn ghost sm" onClick={acceptAi}><Icon name="sparkle" size={13} /> Pakai saran AI</button>}
+              </div>
+              {SW_COLS.map((c) => {
+                const sug = ai.cells[`${elNo}|${c.key}`]
+                const v = seg.labels[c.key]
+                return (
+                  <div key={c.key} className="lab-row2">
+                    <div className="grow">
+                      <b>{c.short}</b>
+                      <div className="muted xs">{ITEM_HELP[c.key]}</div>
+                      <span className="sug">Saran AI: {sug.ai === 'MANUAL' ? 'cek manual' : `${sug.ai} ${Math.round(sug.conf * 100)}%`}{v && sug.ai !== 'MANUAL' && v !== sug.ai && <em> · beda dengan AI</em>}</span>
+                    </div>
+                    <span className="okng" role="radiogroup" aria-label={c.short}>
+                      {['OK', 'NG'].map((x) => (
+                        <button key={x} role="radio" aria-checked={v === x} disabled={ro} className={v === x ? `on ${x.toLowerCase()}` : ''} onClick={() => setSeg({ labels: { ...seg.labels, [c.key]: x } })}>
+                          <Icon name={x === 'OK' ? 'check' : 'x'} size={15} stroke={3} /> {x}</button>
+                      ))}
+                    </span>
+                  </div>
+                )
+              })}
+              {hasNg && (
+                <label className="fld mt-s"><span>Alasan NG <span className="req">· wajib</span></span>
+                  <textarea rows={2} disabled={ro} className={!seg.note?.trim() ? 'need' : ''} value={seg.note} onChange={(e) => setSeg({ note: e.target.value })} placeholder="Contoh: ambil pillar sebelum fitting anchor cover" /></label>
+              )}
+              {diff > 0 && <div className="cmp diff">{diff} item berbeda dengan saran AI. Label ini akan diprioritaskan saat review.</div>}
+
+              <details className="area-opt" open={showArea} onToggle={(e) => setShowArea(e.currentTarget.open)}>
+                <summary>Tandai area di video <span className="muted">(opsional)</span></summary>
+                <div className="row gap-s wrap mt-s">
+                  <select className="sm" value={areaTag} onChange={(e) => setAreaTag(e.target.value)} aria-label="Jenis area">{AREA_TAGS.map((x) => <option key={x}>{x}</option>)}</select>
+                  <button className={`btn sm ${boxMode ? 'primary' : 'outline'}`} disabled={ro} onClick={() => setBoxMode(!boxMode)}><Icon name="box" size={13} /> {boxMode ? 'Selesai menandai' : 'Gambar kotak'}</button>
+                  {seg.area?.length > 0 && !ro && <button className="link small" onClick={() => setSeg({ area: [] })}>Hapus {seg.area.length} kotak</button>}
+                </div>
+              </details>
+
+              <div className={`seg-state ${seg.saved ? 'ok' : ''}`}>
+                {seg.saved ? <><Icon name="check" size={14} stroke={3} /> Elemen ini selesai – tersimpan otomatis</> : <>Pilih OK / NG untuk ketiga item{hasNg ? ' dan isi alasan NG' : ''}</>}
+              </div>
+              {!ro && <button className="btn primary big block mt-s" onClick={next}>Elemen Berikutnya <Icon name="next" size={16} /></button>}
+            </div>
+          )}
+
+          <div className="card submit-card mt-s">
+            <div className="row between"><b>Progres</b><span className="muted small">{labeled}/{total || els.length * 5} elemen · {fullCycles} siklus lengkap</span></div>
+            <div className="meter mt-s"><div className="ok" style={{ width: `${total ? (labeled / total) * 100 : 0}%` }} /></div>
+            {ro ? <div className="banner ok mt-s"><Icon name="check" size={14} /> Terkirim · {a.status}</div> : (
+              <>
+                <button className="btn success big block mt-s" disabled={!fullCycles} onClick={submit}>Kirim untuk Review</button>
+                <div className="muted xs mt-s">{fullCycles ? 'Elemen yang sudah berlabel ikut dikirim. Sisanya boleh dilanjutkan di anotasi berikutnya.' : 'Bisa dikirim setelah minimal 1 siklus lengkap dilabel.'}</div>
+              </>
+            )}
           </div>
-          {!ro ? <button className="btn success big block mt-s" onClick={submit}>Kirim untuk Review ({labeled}/{total || '-'} segmen)</button>
-            : <div className="banner ok mt-s">Terkirim untuk review – menunggu validasi SH.</div>}
         </div>
       </div>
     </main>

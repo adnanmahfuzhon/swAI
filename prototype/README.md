@@ -33,7 +33,7 @@ Coba langsung: https://adnanmahfuzhon.github.io/swAI/
 | A5–A6 Upload & Proses | Langkah proses + progres. Centang "Simulasikan koneksi putus" untuk layar gagal → **Upload Nanti** (antrian, tampil di Jadwal) / Coba Lagi. |
 | A8 Stopwatch 5X | Terisi otomatis dari penanda siklus video (chip "video"), bisa ukur ulang / ubah; rata-rata, fluktuasi, efisiensi, OVER. |
 | A11 Rangkuman Temuan SWO | Filter tanggal & status, Member Voice / Countermeasure + Save, Due date, Open/Close, **Evidence → Lihat**: klip video elemen diputar berulang + Video lengkap + frame bukti. |
-| B1 Anotasi Video | Pilih video (contoh / hasil observasi / upload). Pakai Potongan Otomatis, Tandai Awal/Akhir, Kotak Area, label OK/NG per item + alasan NG, bandingkan dengan usulan AI, Kirim untuk Review. |
+| B1 Anotasi Video | Alur 4 langkah: Pilih video → **Potong Otomatis** (5 siklus × elemen TSKK) → beri label per elemen (tombol OK/NG besar per item, saran AI + "Pakai saran AI", alasan NG, tersimpan otomatis, Elemen Berikutnya) → Kirim untuk Review (minimal 1 siklus lengkap). Timeline visual per siklus, batas elemen "Set ke posisi video", ulangi elemen, tandai area (opsional). |
 | B2 Review & Validasi Label | Statistik dataset, filter, Valid / Ubah / Tolak, Validasi Terpilih. **Latih ulang** model per job → versi model naik dan dipakai Rekam Video AI berikutnya. |
 | C1–C3 Master Posisi Kamera | Daftar posisi, Tambah/Edit 4 langkah (info & zona, cetak QR & stiker, foto referensi + tandai zona, uji kamera & aktifkan), Ambil Foto Referensi dari tablet, nonaktifkan (posisi yang sudah dipakai tidak bisa dihapus). |
 

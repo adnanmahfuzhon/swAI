@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { compressImage, fileToDataUrl } from './store.js'
+import { Icon } from './ui.jsx'
 
 /** Upload Bukti Foto (kamera / galeri tablet). Nilai = dataURL JPEG terkompres. */
 export default function PhotoInput({ value, onChange, label = 'Upload Bukti Foto', small }) {
@@ -25,7 +26,7 @@ export default function PhotoInput({ value, onChange, label = 'Upload Bukti Foto
           <button type="button" className="link" onClick={() => onChange(null)}>Hapus</button>
         </>
       ) : (
-        <button type="button" className={`btn ghost sm ${label ? "" : "icon-only"}`} aria-label={label || "Upload bukti foto"} title="Upload bukti foto" onClick={() => ref.current.click()}>📷 {label}</button>
+        <button type="button" className={`btn ghost sm ${label ? "" : "icon-only"}`} aria-label={label || "Upload bukti foto"} title="Upload bukti foto" onClick={() => ref.current.click()}><Icon name="camera" size={15} />{label && ` ${label}`}</button>
       )}
       <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={pick} />
       {err && <span className="txt-ng small">{err}</span>}
