@@ -28,8 +28,9 @@ Prototipe web untuk mencoba alur fitur Video AI. **Analisa AI masih mock (data d
 6. **Terapkan ke Checksheet** → hasil masuk Detail SW & checksheet F-08/F-09 dengan badge sumber `AI` / `Override` / `Manual` (VA-01). Sel Tidak Terdeteksi ditandai "nilai manual".
 7. **Simpan & Rekam Actual**: ditolak bila masih ada sel Tidak Terdeteksi (VA-02) atau NG tanpa detail (BR-05). Bila lolos: status jadwal → Actual, temuan NG + Over Cycle masuk **Summary Temuan** (BR-07) dengan sumber, foto dan potongan video.
 8. **Summary Temuan**: filter Open / Close, isi Countermeasure, Due Date, Bukti Improvement, Feedback SH/DpH; **Close** hanya bila countermeasure & bukti ada; bisa dibuka lagi.
-9. **Master Area Kerja Job** (BARU, D-3): pos, arah conveyor, sisi operator, kotak area, catatan posisi kamera, gambar referensi.
-10. Semua data (termasuk video, di IndexedDB) **tersimpan di browser** dan tetap ada setelah refresh. Tombol **Reset data** di kanan atas mengosongkan semuanya.
+9. **Anotasi Video AI** (BARU): upload / pilih rekaman, tandai Mulai–Selesai tiap elemen kerja (tombol atau bagi rata otomatis) dan label OK/NG per item check, simpan Draft/Final. Minimal 3 anotasi Final → **Latih Model** per job. Video AI memakai model ini (segmen elemen dari template anotasi, confidence lebih tinggi). Hasil yang dikonfirmasi observer otomatis jadi anotasi *Feedback observer*.
+10. **Master Area Kerja Job** (BARU, D-3): pos, arah conveyor, sisi operator, kotak area, catatan posisi kamera, gambar referensi.
+11. Semua data (termasuk video, di IndexedDB) **tersimpan di browser** dan tetap ada setelah refresh. Tombol **Reset data** di kanan atas mengosongkan semuanya.
 
 ## Batasan / asumsi (usulan)
 - **Analisa AI masih dummy** (`mockAnalyze` di `src/data.js`): hasil acak tapi tetap per job/model/percobaan, belum membaca isi video. Tempat menyambungkan model AI sungguhan: ganti `mockAnalyze` dengan panggilan API (lihat Open Issue no. 1 di FEATURE_Video-AI.md).
@@ -44,6 +45,7 @@ Prototipe web untuk mencoba alur fitur Video AI. **Analisa AI masih mock (data d
 | `src/DetailSW.jsx` | Detail SW Observasi + blok Video AI |
 | `src/Stopwatch.jsx` | Stopwatch 5X (F-07) |
 | `src/Summary.jsx` | Summary Temuan & tindak lanjut |
+| `src/Annotation.jsx` | Anotasi Video AI (editor segmen & label) + Latih Model |
 | `src/PhotoInput.jsx` | Upload bukti foto (kompres otomatis) |
 | `src/store.js` | Simpan data (localStorage) & video (IndexedDB), ambil frame video |
 | `src/CameraModal.jsx` | Kamera / simulasi, rekam, pilih file |

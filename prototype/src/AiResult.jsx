@@ -85,6 +85,11 @@ export default function AiResult({ job, model, video, result, threshold, setThre
         </div>
       </div>
 
+      {!result.trained && (
+        <div className="warn-box" style={{ marginBottom: 10 }}>
+          Model untuk job ini belum dilatih dari anotasi, jadi confidence rendah dan banyak "Tidak Terdeteksi". Buat minimal 3 anotasi video di menu <b>Anotasi Video AI</b>, lalu Latih Model.
+        </div>
+      )}
       <div className="ai-grid">
         <div className="ai-left card">
           <div className="player">
@@ -95,6 +100,12 @@ export default function AiResult({ job, model, video, result, threshold, setThre
             )}
           </div>
           <div className="timeline">
+            <div className="tl-segs">
+              {result.elements.map((e, i) => {
+                const sg = result.cells[`${e.no}|uk`]?.seg
+                return sg ? <div key={e.no} className="tl-seg" title={`Elemen ${e.no}: ${e.el}`} style={{ left: `${(sg[0] / result.durationSec) * 100}%`, width: `${((sg[1] - sg[0]) / result.durationSec) * 100}%`, opacity: i % 2 ? 0.55 : 0.85 }}>{e.no}</div> : null
+              })}
+            </div>
             <div className="tl-track">
               {markers.map((m) => (
                 <button key={m.k} title={`${colLabel(m.k.split('|')[1])} · elemen ${m.k.split('|')[0]} · ${fmtTs(m.c.ts)}`}
@@ -110,6 +121,7 @@ export default function AiResult({ job, model, video, result, threshold, setThre
             <dt>Model</dt><dd>{model}</dd>
             <dt>Sumber video</dt><dd>{video.source} · {fmtTs(video.durationSec)}</dd>
             <dt>Model AI</dt><dd>{result.model_version} <span className="muted">(dummy)</span></dd>
+            <dt>Segmen elemen</dt><dd>{result.trained ? 'dari template anotasi' : 'dibagi rata (belum ada model)'}</dd>
             <dt>Estimasi 1 cycle</dt><dd>{result.cycleSec} s <span className="muted">· VA-03 fase 2, belum mengisi Stopwatch 5X</span></dd>
           </dl>
           <div className="thr">

@@ -152,36 +152,70 @@ function hash(str) {
   return h >>> 0
 }
 
+export const MIN_ANNOTATIONS = 3 // usulan: minimal video teranotasi per job sebelum model dilatih
+
+/**
+ * Template waktu elemen dari anotasi: rata-rata posisi relatif (0..1) mulai/selesai tiap elemen,
+ * plus frekuensi NG per elemen × kolom. Dipakai "model" untuk memotong video & menilai.
+ */
+export function buildTemplate(annotations, elements) {
+  const tpl = {}
+  for (const e of elements) {
+    const segs = annotations.map((a) => ({ seg: a.segments.find((s) => s.elNo === e.no), dur: a.durationSec })).filter((x) => x.seg && x.dur > 0 && x.seg.end > x.seg.start)
+    if (!segs.length) continue
+    const ng = {}
+    for (const col of ALL_COLS) ng[col.key] = segs.filter((x) => x.seg.labels?.[col.key] === 'NG').length / segs.length
+    tpl[e.no] = {
+      s: segs.reduce((a, x) => a + x.seg.start / x.dur, 0) / segs.length,
+      e: segs.reduce((a, x) => a + x.seg.end / x.dur, 0) / segs.length,
+      n: segs.length,
+      ng,
+    }
+  }
+  return tpl
+}
+
 /**
  * MOCK analisa AI. Mengembalikan raw confidence per elemen × kolom.
+ * - trained: model job hasil "Latih Model" dari anotasi ({ version, template, nAnnotations }).
+ *   Tanpa model, confidence rendah sehingga banyak "Tidak Terdeteksi".
+ * - Waktu elemen di video mengikuti template anotasi (bila ada), selain itu dibagi rata.
  * ai_result OK/NG ditentukan "model"; UNKNOWN diterapkan di UI lewat ambang (VA-02).
  */
-export function mockAnalyze({ jobId, model, durationSec, run }) {
+export function mockAnalyze({ jobId, model, durationSec, run, trained }) {
   const r = rng(hash(`${jobId}|${model}|${run}`))
   const elements = ELEMENTS[jobId].filter((e) => e.variant === 'All' || e.variant === model)
   const dur = durationSec > 0 ? durationSec : TAKT_TIME
-  const seg = dur / elements.length
+  const tpl = trained?.template || {}
+  const n = trained?.nAnnotations || 0
+  // makin banyak anotasi, makin yakin (maks +0.08); tanpa model -0.25
+  const boost = trained ? Math.min(0.08, n * 0.015) : -0.25
   const cells = {}
   let ngBudget = 2 + Math.floor(r() * 2)
   elements.forEach((e, i) => {
-    const t0 = i * seg
+    const t = tpl[e.no]
+    const t0 = t ? t.s * dur : (i * dur) / elements.length
+    const t1 = t ? t.e * dur : ((i + 1) * dur) / elements.length
     for (const col of ALL_COLS) {
       const roll = r()
+      const ngChance = 0.1 + (t ? t.ng[col.key] * 0.5 : 0)
       let ai = 'OK'
       let conf = 0.8 + r() * 0.19
-      if (roll < 0.1 && ngBudget > 0) {
+      if (roll < ngChance && ngBudget > 0) {
         ai = 'NG'; ngBudget--; conf = 0.74 + r() * 0.22
-      } else if (roll < 0.2) {
-        conf = 0.38 + r() * 0.3 // akan jadi Tidak Terdeteksi pada ambang 70%
+      } else if (roll < ngChance + (trained ? 0.08 : 0.1)) {
+        conf = 0.38 + r() * 0.3
       }
-      const ts = Math.min(dur - 1, t0 + r() * seg * 0.8)
+      conf = Math.max(0.2, Math.min(0.99, conf + boost))
+      const ts = t0 + r() * (t1 - t0) * 0.6
       const isM3 = M3_COLS.some((c) => c.key === col.key)
       cells[`${e.no}|${col.key}`] = {
         ai,
         conf: Math.round(conf * 100) / 100,
-        ts: Math.round(ts * 10) / 10,
-        te: Math.round(Math.min(dur, ts + seg * 0.5) * 10) / 10,
-        reason: ai === 'NG' ? NG_REASON[col.key] : conf < 0.7 ? UNKNOWN_REASON[Math.floor(r() * UNKNOWN_REASON.length)] : 'Sesuai pola standar',
+        ts: Math.round(Math.min(dur, ts) * 10) / 10,
+        te: Math.round(Math.min(dur, Math.max(ts + 0.5, t1)) * 10) / 10,
+        seg: [Math.round(t0 * 10) / 10, Math.round(t1 * 10) / 10],
+        reason: ai === 'NG' ? NG_REASON[col.key] : conf < 0.7 ? (trained ? UNKNOWN_REASON[Math.floor(r() * UNKNOWN_REASON.length)] : 'Model job belum dilatih dari anotasi') : 'Sesuai pola anotasi standar',
         detail: ai === 'NG' ? (isM3 ? TEMUAN_3M[col.key][Math.floor(r() * TEMUAN_3M[col.key].length)] : SW_NG_TEXT[col.key]) : '',
       }
     }
@@ -189,7 +223,8 @@ export function mockAnalyze({ jobId, model, durationSec, run }) {
   // VA-03 (fase 2): estimasi waktu 1 cycle dari video
   const cycleSec = Math.round((TAKT_TIME - 4 + r() * 10) * 10) / 10
   return {
-    model_version: 'mock-swo-vision-0.1',
+    model_version: trained ? trained.version : 'belum-dilatih (baseline)',
+    trained: !!trained,
     elements,
     cells,
     cycleSec,

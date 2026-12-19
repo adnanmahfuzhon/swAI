@@ -6,7 +6,7 @@ import { evalCycles } from './Stopwatch.jsx'
 import { useVideoUrl } from './store.js'
 
 /** F-06 Detail SW Observasi (layar existing) + blok Video AI (BARU). */
-export default function DetailSW({ job, model, setModel, elements, obs, isActual, onOpenSheet, onStopwatch, onCamera, onAiResult, onSave, onClose, onDeleteEvidence }) {
+export default function DetailSW({ job, model, trained, onAnnot, setModel, elements, obs, isActual, onOpenSheet, onStopwatch, onCamera, onAiResult, onSave, onClose, onDeleteEvidence }) {
   const [temuan, setTemuan] = useState(null)
   const sheet = obs.sheet || {}
   const va = obs.ai
@@ -115,6 +115,9 @@ export default function DetailSW({ job, model, setModel, elements, obs, isActual
             <div className="ai-block">
               <div className="ai-block-head">Video AI <span className="tag-new">BARU</span></div>
               <p className="small">Rekam 1 job di pos <b>{job.pos}</b>, AI memberi saran OK / NG per item check. Observer tetap mengkonfirmasi.</p>
+              <div className={`model-line ${trained ? '' : 'warn'}`}>
+                {trained ? <>Model: <b>{trained.version}</b> · {trained.nAnnotations} video anotasi</> : <>Model job belum dilatih dari anotasi. <button className="link" onClick={onAnnot}>Buka Anotasi Video AI</button></>}
+              </div>
               <button className="btn ai" onClick={() => onCamera('ai')}>● {va ? 'Rekam Ulang Video AI' : 'Rekam Video AI'}</button>
               {va && (
                 <div className="ai-status">

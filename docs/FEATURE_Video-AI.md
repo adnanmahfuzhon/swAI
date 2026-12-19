@@ -53,3 +53,17 @@ Fitur menempel pada layar yang sudah ada:
 2. Pelajari struktur kode repo dulu; jangan ubah layar existing selain menambah bagian Video AI (D-5).
 3. Kerjakan di branch baru `feature/video-ai`; buat Pull Request, jangan push langsung ke main.
 4. Untuk tahap prototipe, analisa AI boleh **mock** (hasil dummy) dulu agar alur UI bisa dicoba.
+
+## 9. Tambahan 19-12-2026: Anotasi Video sebagai data latih AI (usulan)
+Permintaan Adnan: AI dinilai dari **inputan anotasi**. Rancangan di prototipe (`prototype/src/Annotation.jsx`):
+| No | Aturan (usulan) |
+|---|---|
+| AN-01 | Menu **Anotasi Video AI** (SH/GL): upload video 1 cycle job atau pilih rekaman observasi, lalu tandai **Mulai–Selesai tiap elemen kerja** dan label **OK/NG per item check** (Urutan Kerja, FS, Key Point mata/tangan/kaki, Muri, Mura, Muda). Simpan Draft / Final. |
+| AN-02 | Model AI **per job**. Tombol **Latih Model** aktif bila ada minimal **3 anotasi Final** untuk job tsb. Hasil: versi model (mis. `swo-j01-v2`), jumlah video latih, akurasi validasi. |
+| AN-03 | Tanpa model terlatih, Video AI tetap jalan tetapi confidence rendah (banyak "Tidak Terdeteksi") dan segmen elemen dibagi rata. |
+| AN-04 | Dengan model, segmen waktu elemen di video mengikuti **template anotasi**, dan pola NG di anotasi menjadi acuan penilaian. |
+| AN-05 | Hasil AI yang dikonfirmasi observer (Terapkan ke Checksheet, termasuk override) otomatis tersimpan sebagai anotasi **Feedback observer** → dipakai saat **Latih Ulang**. |
+
+Tabel tambahan (usulan): `T_VIDEO_ANNOTATION` (id, job_id, model, video_file, source MANUAL/FEEDBACK, status DRAFT/FINAL, created_by), `T_VIDEO_ANNOTATION_SEG` (annotation_id, element_no, ts_start, ts_end, label per kolom), `M_AI_MODEL` (job_id, version, n_annotation, accuracy, trained_at).
+
+Open issues tambahan: (5) siapa yang boleh membuat anotasi & melatih model, (6) jumlah minimal anotasi per job/model kendaraan, (7) apakah anotasi dari feedback observer perlu di-review SH sebelum dipakai latih.

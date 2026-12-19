@@ -11,6 +11,7 @@ import MainSchedule from './MainSchedule.jsx'
 import DetailSW from './DetailSW.jsx'
 import Stopwatch, { evalCycles } from './Stopwatch.jsx'
 import Summary from './Summary.jsx'
+import Annotation from './Annotation.jsx'
 
 const ITEM_OF_COL = { uk: 'Check urutan kerja', fs: 'Fundamental Skill', kpm: 'Key Point (mata)', kpt: 'Key Point (tangan)', kpk: 'Key Point (kaki)', muri: 'Muri', mura: 'Mura', muda: 'Muda' }
 const MAX_MB = 100 // VA-04
@@ -22,6 +23,8 @@ export default function App() {
   const [findings, setFindings] = usePersisted('findings', [])
   const [threshold, setThreshold] = usePersisted('threshold', DEFAULT_THRESHOLD)
   const [runs, setRuns] = usePersisted('runs', 0)
+  const [annotations, setAnnotations] = usePersisted('annotations', [])
+  const [aiModels, setAiModels] = usePersisted('aiModels', {}) // jobId → model hasil latih anotasi
   const [nav, setNav] = useState({ screen: 'schedule' }) // schedule | detail | sw | 3m | ai | summary | master
   const [jobId, setJobId] = useState(null)
   const [model, setModel] = useState('Veloz')
@@ -59,12 +62,12 @@ export default function App() {
     const video = modal.video
     const run = runs + 1
     setRuns(run)
-    const result = mockAnalyze({ jobId, model, durationSec: video.durationSec, run })
+    const result = mockAnalyze({ jobId, model, durationSec: video.durationSec, run, trained: aiModels[jobId] })
     updObs({ ai: { video, result, overrides: {}, applied: false, status: 'DONE', analyzedAt: new Date().toISOString() } })
     setModal(null)
     go('ai')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modal, runs, jobId, model, ctxKey])
+  }, [modal, runs, jobId, model, ctxKey, aiModels])
 
   const setOverrides = (fn) => updObs((o) => ({ ai: { ...o.ai, overrides: fn(o.ai.overrides) } }))
 
@@ -76,6 +79,17 @@ export default function App() {
       }
       return { sheet, ai: { ...o.ai, applied: true } }
     })
+    // hasil yang dikonfirmasi observer jadi anotasi "Feedback observer" (data latih ulang)
+    const r = obs.ai.result
+    const fb = {
+      id: `fb-${obs.ai.video.videoId || uid()}`, jobId, model, videoId: obs.ai.video.videoId, videoName: obs.ai.video.name,
+      durationSec: r.durationSec, source: 'FEEDBACK', status: 'Final', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      segments: r.elements.map((e) => {
+        const c0 = r.cells[`${e.no}|${ALL_COLS[0].key}`]
+        return { elNo: e.no, start: c0.seg[0], end: c0.seg[1], labels: Object.fromEntries(ALL_COLS.map((c) => [c.key, finals[`${e.no}|${c.key}`].final || 'OK'])) }
+      }),
+    }
+    if (obs.ai.video.videoId) setAnnotations((as) => [...as.filter((a) => a.id !== fb.id), fb])
     go('detail')
     flash('Hasil AI diterapkan ke checksheet sebagai saran. Periksa dulu sebelum Simpan & Rekam Actual.')
   }
@@ -130,6 +144,7 @@ export default function App() {
           <button className={nav.screen === 'summary' ? 'on' : ''} onClick={() => go('summary')}>
             Summary Temuan {findings.some((f) => f.status === 'Open') && <span className="count">{findings.filter((f) => f.status === 'Open').length}</span>}
           </button>
+          <button className={nav.screen === 'annot' ? 'on' : ''} onClick={() => go('annot')}>Anotasi Video AI</button>
           <button className={nav.screen === 'master' ? 'on' : ''} onClick={() => go('master')}>Master Area Kerja Job</button>
         </nav>
         <div className="user">
@@ -142,7 +157,7 @@ export default function App() {
       {nav.screen === 'schedule' && <MainSchedule jobs={jobs} schedule={schedule} findings={findings} onOpen={openJob} />}
 
       {nav.screen === 'detail' && job && (
-        <DetailSW job={job} model={model} setModel={setModel} elements={elements} obs={obs}
+        <DetailSW job={job} model={model} trained={aiModels[jobId]} onAnnot={() => go('annot')} setModel={setModel} elements={elements} obs={obs}
           isActual={schedule[jobId]?.status === 'Actual' && schedule[jobId]?.model === model}
           onOpenSheet={go}
           onStopwatch={() => setModal({ type: 'stopwatch' })}
@@ -164,6 +179,13 @@ export default function App() {
       )}
 
       {nav.screen === 'summary' && <Summary findings={findings} setFindings={setFindings} />}
+      {nav.screen === 'annot' && (
+        <Annotation jobs={jobs} annotations={annotations} setAnnotations={setAnnotations} models={aiModels} setModels={setAiModels} flash={flash}
+          recordings={Object.entries(obsAll).flatMap(([k, o]) => {
+            const [jid, mdl] = k.split('|')
+            return [o.ai?.video && { ...o.ai.video, jobId: jid, model: mdl, kind: 'Video AI' }, o.evidence && { ...o.evidence, jobId: jid, model: mdl, kind: 'Evidence' }].filter((x) => x?.videoId)
+          })} />
+      )}
       {nav.screen === 'master' && <MasterArea jobs={jobs} setJobs={setJobs} onBack={() => go('schedule')} />}
 
       <input ref={evFileRef} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={pickEvidence} />
