@@ -37,6 +37,7 @@ Coba langsung: https://adnanmahfuzhon.github.io/swAI/
 | B2 Review & Validasi Label | Statistik dataset, filter, Valid / Ubah / Tolak, Validasi Terpilih. **Latih ulang** model per job → versi model naik dan dipakai Rekam Video AI berikutnya. |
 | C1–C3 Master Posisi Kamera | Daftar posisi, Tambah/Edit 4 langkah (info & zona, cetak QR & stiker, foto referensi + tandai zona, uji kamera & aktifkan), Ambil Foto Referensi dari tablet, nonaktifkan (posisi yang sudah dipakai tidak bisa dihapus). |
 
+Isian check sheet **tidak wajib**: saat Simpan, aplikasi hanya mengingatkan isian yang masih kosong (Lengkapi Dulu / Tetap Simpan).
 Konfirmasi observer atas usulan AI otomatis jadi data latih: yang sama dengan AI langsung jadi label valid, yang berbeda masuk antrian Review (usulan, AN-04).
 Semua data (termasuk video di IndexedDB) tersimpan di browser. **Keluar Aplikasi** / ikon info = reset ke data contoh.
 

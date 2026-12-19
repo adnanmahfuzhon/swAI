@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Icon, Modal, ResultTag } from './ui.jsx'
+import { Icon, Modal, ResultTag, SaveWarn } from './ui.jsx'
 import { JOBS, ORG, OBSERVER, SHIFT, YEAR, MONTH_NAME, DAYS_IN_MONTH, TODAY, MODELS, ITEMS, dateStr, dayName, isWeekend, jobById, elementsOf } from './data.js'
 import { obsKey, emptyObs, colResult, findingsFromObs, feedbackFromObs } from './obs.js'
 import { cycleStats } from './ai.js'
@@ -129,13 +129,13 @@ function DetailSWO({ jobId, day, onClose, obs, updObs, schedule, setSchedule, go
   const isActual = sch?.status === 'Actual'
   const [sw, setSw] = useState(false)
   const [showF, setShowF] = useState(false)
+  const [warn, setWarn] = useState(null)
   const set = (fn) => updObs(key, (x) => fn(x || emptyObs(jobId, day)))
   const st = cycleStats(o.cycles || [])
   const usedAi = !!o.ai || sch?.ai
 
   function openSheet(part) {
     if (isActual) return go('checksheet', { jobId, day, key, part, readOnly: true })
-    if (!o.model) return notify('Pilih model kendaraan dulu.', 'warn')
     go('checksheet', { jobId, day, key, part })
   }
 
@@ -147,9 +147,13 @@ function DetailSWO({ jobId, day, onClose, obs, updObs, schedule, setSchedule, go
     if (!st) errs.push('Waktu siklus 5X belum lengkap')
     for (const it of ITEMS.filter((i) => i.cat === 'SAFETY')) {
       if (!o.safety[it.id]) errs.push(`Safety "${it.item}" belum diisi`)
-      else if (o.safety[it.id] === 'NG' && !o.safety[`${it.id}_detail`]?.trim()) errs.push(`Detail NG safety "${it.item}" wajib diisi`)
+      else if (o.safety[it.id] === 'NG' && !o.safety[`${it.id}_detail`]?.trim()) errs.push(`Detail NG safety "${it.item}" belum diisi`)
     }
-    if (errs.length) return notify(errs[0] + (errs.length > 1 ? ` (+${errs.length - 1} lainnya)` : ''), 'warn')
+    if (errs.length) return setWarn(errs)
+    doSave()
+  }
+
+  function doSave() {
     const f = findingsFromObs(o)
     const fb = feedbackFromObs(o)
     setFindings((x) => [...x.filter((y) => !(y.jobId === jobId && y.day === day)), ...f])
@@ -213,7 +217,7 @@ function DetailSWO({ jobId, day, onClose, obs, updObs, schedule, setSchedule, go
                   <span className="seg sm">
                     {['OK', 'NG'].map((v) => <button key={v} disabled={isActual} className={o.safety[it.id] === v ? `on ${v.toLowerCase()}` : ''} onClick={() => set((x) => ({ ...x, safety: { ...x.safety, [it.id]: x.safety[it.id] === v ? undefined : v } }))}>{v}</button>)}
                   </span>
-                  {o.safety[it.id] === 'NG' && <input className="sm-in" placeholder="Detail NG (wajib)" disabled={isActual} value={o.safety[`${it.id}_detail`] || ''} onChange={(e) => set((x) => ({ ...x, safety: { ...x.safety, [`${it.id}_detail`]: e.target.value } }))} />}
+                  {o.safety[it.id] === 'NG' && <input className="sm-in" placeholder="Detail NG" disabled={isActual} value={o.safety[`${it.id}_detail`] || ''} onChange={(e) => set((x) => ({ ...x, safety: { ...x.safety, [`${it.id}_detail`]: e.target.value } }))} />}
                 </div>
               )
               else {
@@ -247,6 +251,7 @@ function DetailSWO({ jobId, day, onClose, obs, updObs, schedule, setSchedule, go
 
       {sw && <Stopwatch job={job} cycles={o.cycles} fromVideo={o.cycleVideo} onClose={() => setSw(false)}
         onApply={(c, src) => { set((x) => ({ ...x, cycles: c, cycleVideo: src })); setSw(false); notify('Waktu siklus diterapkan') }} />}
+      {warn && <SaveWarn items={warn} saveLabel="Tetap Simpan & Rekam Actual" onCancel={() => setWarn(null)} onSave={() => { setWarn(null); doSave() }} />}
       {showF && (
         <Modal onClose={() => setShowF(false)}>
           <div className="m-head"><h2>Temuan · {job.name} · {day} Des</h2><button className="icon-btn" onClick={() => setShowF(false)}><Icon name="x" /></button></div>

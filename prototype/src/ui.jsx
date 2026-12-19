@@ -52,7 +52,6 @@ export function Header({ nav, go, onReset }) {
         </div>
       </nav>
       <div className="hdr-r">
-        <span className="proto" title="Prototipe – analisa AI memakai data dummy">Prototipe · AI dummy</span>
         <button className="icon-btn" title="Reset data prototipe" onClick={onReset}><Icon name="info" size={20} /></button>
         <button className="btn ghost sm" onClick={onReset}>Keluar Aplikasi</button>
       </div>
@@ -138,3 +137,17 @@ export const fmt = (s) => {
 }
 export const fmt1 = (s) => `${fmt(s)}.${Math.floor(((s || 0) % 1) * 10)}`
 export const dtk = (s) => `${String(Math.round((s || 0) * 10) / 10).replace('.', ',')} dtk`
+
+/** Pengingat saat simpan dengan isian belum lengkap (tidak wajib, tetap bisa disimpan). */
+export function SaveWarn({ items, onCancel, onSave, saveLabel = 'Tetap Simpan' }) {
+  return (
+    <Modal onClose={onCancel}>
+      <div className="m-head"><h2>Isian belum lengkap</h2><button className="icon-btn" onClick={onCancel} aria-label="Tutup"><Icon name="x" /></button></div>
+      <div className="m-body">
+        <div className="banner warn"><Icon name="warn" size={15} /> Masih ada {items.length} isian yang belum diisi. Apakah tetap disimpan?</div>
+        <ul className="warn-list">{items.slice(0, 8).map((x) => <li key={x}>{x}</li>)}{items.length > 8 && <li>… dan {items.length - 8} lainnya</li>}</ul>
+      </div>
+      <div className="m-foot"><span className="grow" /><button className="btn ghost" onClick={onCancel}>Lengkapi Dulu</button><button className="btn success" onClick={onSave}>{saveLabel}</button></div>
+    </Modal>
+  )
+}

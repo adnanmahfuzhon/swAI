@@ -29,11 +29,11 @@ export function validatePart(o, part) {
   for (const c of cols) {
     for (const e of els) {
       const cell = o[part].cells[`${e.no}|${c.key}`]
-      if (!cell?.res) { errs.push(`${c.short}: elemen ${e.no} belum diisi OK/NG`); continue }
+      if (!cell?.res) { errs.push(`${c.short} elemen ${e.no}: Hasil belum diisi`); continue }
       if (cell.res === 'NG') {
-        if (part === 'sw' && !cell.detail?.trim()) errs.push(`${c.short} elemen ${e.no}: detail NG wajib diisi`)
-        if (part === 'm3' && !cell.temuan) errs.push(`${c.short} elemen ${e.no}: pilih temuan`)
-        if (!cell.photo) errs.push(`${c.short} elemen ${e.no}: bukti foto NG wajib (BR-07)`)
+        if (part === 'sw' && !cell.detail?.trim()) errs.push(`${c.short} elemen ${e.no}: detail NG belum diisi`)
+        if (part === 'm3' && !cell.temuan) errs.push(`${c.short} elemen ${e.no}: temuan NG belum dipilih`)
+        if (!cell.photo) errs.push(`${c.short} elemen ${e.no}: bukti foto NG belum ada`)
       }
     }
   }

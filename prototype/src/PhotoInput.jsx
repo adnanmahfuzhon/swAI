@@ -25,7 +25,7 @@ export default function PhotoInput({ value, onChange, label = 'Upload Bukti Foto
           <button type="button" className="link" onClick={() => onChange(null)}>Hapus</button>
         </>
       ) : (
-        <button type="button" className="btn ghost sm" onClick={() => ref.current.click()}>📷 {label}</button>
+        <button type="button" className={`btn ghost sm ${label ? "" : "icon-only"}`} aria-label={label || "Upload bukti foto"} title="Upload bukti foto" onClick={() => ref.current.click()}>📷 {label}</button>
       )}
       <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={pick} />
       {err && <span className="txt-ng small">{err}</span>}

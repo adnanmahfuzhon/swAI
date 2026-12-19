@@ -39,26 +39,28 @@ export const JOBS = [
 ]
 export const jobById = (id) => JOBS.find((j) => j.id === id)
 
-const E = (no, el) => ({ no, el })
+// Elemen kerja dari TSKK: kata kerja, elemen, No EIS/SOP, Rank SERA, Variant
+const E = (no, kata, name, eis = 'Y0021167', rank = '-', variant = 'ALL') => ({ no, kata, name, eis, rank, variant, el: `${kata[0]}${kata.slice(1).toLowerCase()} ${name}` })
 const SPECIFIC = {
   J09: [
-    E(1, 'Check Harigami'), E(2, 'Ambil RH,LH Cap UPR seat belt anchor cover'), E(3, 'Ambil LH CTR pillar G/N (UPR)'),
-    E(4, 'Fitting LH CTR pillar G/N (UPR)'), E(5, 'Kencangkan LH FR seat belt'), E(6, 'Pasang cap anchor cover'),
-    E(7, 'Torque LH FR seat belt'), E(8, 'Cek lock retractor'),
+    E(1, 'CHECK', 'Harigami Final 3', 'Y0021187'), E(2, 'PICK UP', 'RH,LH Cap UPR seat belt anchor cover', 'Y0021243'),
+    E(3, 'PICK UP', 'LH CTR pillar G/N (UPR)', 'Y0021563', 'S, A'), E(4, 'FIT', 'LH CTR pillar G/N (UPR) X body flange', 'Y0021380', '-', 'RHD'),
+    E(5, 'TIGHTEN', 'LH FR seat belt anchor bolt', 'Y0021167', 'S, A'), E(6, 'FIT', 'Cap anchor cover X seat belt anchor'),
+    E(7, 'TORQUE', 'LH FR seat belt (42 N·m)', 'Y0021167', 'S, A'), E(8, 'CHECK', 'Lock retractor seat belt', 'Y0021187', '-', 'LHD'),
   ],
   J02: [
-    E(1, 'Check Harigami'), E(2, 'Ambil bumper LH dari rak'), E(3, 'Pasang clip bumper ke body'),
-    E(4, 'Kencangkan baut bumper 3 titik'), E(5, 'Sambung konektor fog lamp'), E(6, 'Cek gap bumper – fender'),
+    E(1, 'CHECK', 'Harigami Final 1', 'Y0021187'), E(2, 'PICK UP', 'Bumper LH dari rak', 'Y0021243'), E(3, 'FIT', 'Clip bumper X body', 'Y0021380'),
+    E(4, 'TIGHTEN', 'Baut bumper 3 titik', 'Y0021167', 'S, A'), E(5, 'CONNECT', 'Konektor fog lamp X wire harness', 'Y0021167', '-', 'RHD'), E(6, 'CHECK', 'Gap bumper X fender', 'Y0021187'),
   ],
   J07: [
-    E(1, 'Check Harigami'), E(2, 'Ambil FR console dari dolly'), E(3, 'Sambung konektor shift lever'),
-    E(4, 'Pasang FR console ke body'), E(5, 'Kencangkan screw console 4 titik'), E(6, 'Cek gap console – dashboard'),
+    E(1, 'CHECK', 'Harigami Final 3', 'Y0021187'), E(2, 'PICK UP', 'FR console dari dolly', 'Y0021243'), E(3, 'CONNECT', 'Konektor shift lever X wire', 'Y0021167', 'S, A'),
+    E(4, 'FIT', 'FR console X body', 'Y0021380'), E(5, 'TIGHTEN', 'Screw console 4 titik', 'Y0021167', 'S, A'), E(6, 'CHECK', 'Gap console X dashboard', 'Y0021187'),
   ],
 }
 export function elementsOf(jobId) {
   if (SPECIFIC[jobId]) return SPECIFIC[jobId]
   const n = jobById(jobId).name
-  return [E(1, 'Check Harigami'), E(2, `Ambil ${n} dari rak`), E(3, `Pasang ${n} ke body`), E(4, `Kencangkan ${n}`), E(5, `Cek pemasangan ${n}`)]
+  return [E(1, 'CHECK', 'Harigami Final 1', 'Y0021187'), E(2, 'PICK UP', n, 'Y0021243'), E(3, 'FIT', `${n} X body`, 'Y0021380'), E(4, 'TIGHTEN', `${n} bolt`, 'Y0021167', 'S, A'), E(5, 'CHECK', `Pemasangan ${n}`, 'Y0021187')]
 }
 
 // Item check Detail SWO (DEV) – kategori Standarize Work, 3M, Safety

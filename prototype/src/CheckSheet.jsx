@@ -1,10 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Icon, AiChip, Confirm } from './ui.jsx'
+import { Icon, AiChip, SaveWarn } from './ui.jsx'
 import PhotoInput from './PhotoInput.jsx'
 import { VideoPanel, frameAt } from './Evidence.jsx'
 import { JOBS, OBSERVER, SHIFT, ORG, SW_COLS, M3_COLS, TEMUAN_3M, MONTH, YEAR, elementsOf, jobById } from './data.js'
 import { obsKey, emptyObs, validatePart } from './obs.js'
 import { videoDb, useVideoUrl, uid } from './store.js'
+
+const LEFT = [
+  { k: 'no', label: 'No', w: 44 }, { k: 'kata', label: 'Kata Kerja', w: 120 }, { k: 'name', label: 'Element Kerja', w: 230 },
+  { k: 'eis', label: 'No EIS /SOP', w: 96 }, { k: 'rank', label: 'RANK (SERA)', w: 78 }, { k: 'variant', label: 'Variant', w: 70 },
+]
+const LEFT_X = LEFT.reduce((a, c, i) => [...a, i ? a[i - 1] + LEFT[i - 1].w : 0], [])
 
 /** SWO Check Sheet (DEV) + panel evidence Video AI (A0 → A7). part: 'sw' | 'm3' */
 export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, queue }) {
@@ -18,7 +24,10 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
   const ready = aiReady(jobId)
   const url = useVideoUrl(o.video?.videoId)
   const evUrl = useVideoUrl(o.evidence?.videoId)
-  const [errs, setErrs] = useState([])
+  const [warn, setWarn] = useState(null)
+  const [kata, setKata] = useState('Semua')
+  const [freeze, setFreeze] = useState(6)
+  const [fOpen, setFOpen] = useState(false)
   const [busy, setBusy] = useState('')
   const fileRef = useRef(null)
   const camRef = useRef(null)
@@ -73,16 +82,19 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
     notify('Evidence video tersimpan')
   }
 
-  function save() {
-    if (!o.model) return notify('Pilih model kendaraan dulu', 'warn')
-    const e = validatePart(o, part)
-    setErrs(e)
-    if (e.length) return notify(`${e.length} isian belum lengkap – lihat daftar di bawah`, 'warn')
+  function doSave() {
     set((x) => ({ ...x, [part]: { ...x[part], saved: true } }))
     notify(`Check sheet ${part === 'sw' ? 'Standarize Work' : '3M'} tersimpan`)
     go('jadwal', { detail: { jobId, day } })
   }
+  function save() {
+    const e = [...(o.model ? [] : ['Model kendaraan belum dipilih']), ...validatePart(o, part)]
+    if (e.length) return setWarn(e)
+    doSave()
+  }
 
+  const verbs = [...new Set(els.map((e) => e.kata))]
+  const rows = els.filter((e) => kata === 'Semua' || e.kata === kata)
   const ngRow = (elNo) => cols.some((c) => cell(elNo, c.key).res === 'NG')
   const dateTxt = `${MONTH}/${day}/${YEAR}`
 
@@ -147,51 +159,76 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
       </section>
 
       <section className="card mt">
-        <div className="row between"><b className="tbl-title"><span className="bar" /> TABEL POINT CHECK <span className="muted small">(Menampilkan {els.length} dari {els.length} Baris)</span></b>
-          {readOnly && <span className="chip-grey">Hanya lihat – sudah Actual</span>}</div>
+        <div className="row between">
+          <b className="tbl-title"><span className="bar" /> TABEL POINT CHECK {part === 'sw' ? 'SW OBSERVASI' : '3M'} <span className="muted small">({rows.length} dari {els.length} item)</span></b>
+          <span className="row gap-s">
+            {readOnly && <span className="chip-grey">Hanya lihat – sudah Actual</span>}
+            <span className="freeze">
+              <button className="fz-btn" onClick={() => setFOpen(!fOpen)}><Icon name="layers" size={14} /> Kolom Freeze ({freeze}/6) <Icon name="chevron" size={13} /></button>
+              {fOpen && <div className="dropdown right">{[6, 5, 4, 3, 2, 1, 0].map((n) => <button key={n} className={n === freeze ? 'on' : ''} onClick={() => { setFreeze(n); setFOpen(false) }}>{n ? `Freeze ${n} kolom pertama` : 'Tanpa freeze'}</button>)}</div>}
+            </span>
+          </span>
+        </div>
         <div className="pc-wrap">
           <table className="pc">
             <thead>
-              <tr><th rowSpan={4} className="no">No</th><th colSpan={cols.length * 3}>Point Check</th></tr>
-              <tr>{cols.map((c) => <th key={c.key} colSpan={3} className="grp">{c.label}</th>)}</tr>
+              <tr>
+                {LEFT.map((c, i) => (
+                  <th key={c.k} rowSpan={3} className={`lc ${i < freeze ? 'fz' : ''} ${i === freeze - 1 ? 'fz-last' : ''}`} style={i < freeze ? { left: LEFT_X[i], minWidth: c.w, width: c.w } : { minWidth: c.w, width: c.w }}>
+                    {c.k === 'kata' ? (
+                      <div className="kata-h">Kata Kerja
+                        <select value={kata} onChange={(e) => setKata(e.target.value)} aria-label="Filter kata kerja">
+                          <option value="Semua">Semua ({verbs.length})</option>{verbs.map((v) => <option key={v}>{v}</option>)}
+                        </select></div>
+                    ) : c.label}
+                  </th>
+                ))}
+                <th colSpan={cols.length * 3} className="pc-top">POINT CHECK {part === 'sw' ? 'OBSERVASI' : '3M (MURI MURA MUDA)'}</th>
+              </tr>
               <tr>{cols.map((c) => (
-                <th key={c.key} colSpan={3} className="grp body">
-                  <span>Body No.</span>
-                  <input placeholder="No. Body" disabled={readOnly} value={o[part].body?.[c.key] || ''} onChange={(e) => set((x) => ({ ...x, [part]: { ...x[part], body: { ...x[part].body, [c.key]: e.target.value } } }))} />
+                <th key={c.key} colSpan={3} className="grp">{c.short}
+                  <span className="body-no">Body No. <input placeholder="No. Body" disabled={readOnly} value={o[part].body?.[c.key] || ''} onChange={(e) => set((x) => ({ ...x, [part]: { ...x[part], body: { ...x[part].body, [c.key]: e.target.value } } }))} /></span>
                 </th>))}</tr>
               <tr>{cols.map((c) => (
-                <React.Fragment key={c.key}><th className="h">Hasil</th><th>{part === 'sw' ? 'Urutan Kerja / FS / Key Point' : 'Elemen kerja / Temuan'}</th><th className="h">Bukti Foto</th></React.Fragment>))}</tr>
+                <React.Fragment key={c.key}><th className="h">Hasil</th><th className="d">{part === 'sw' ? 'Detail (Free Text)' : 'Temuan / Detail'}</th><th className="h2">Bukti Foto</th></React.Fragment>))}</tr>
             </thead>
             <tbody>
-              {els.map((e) => (
+              {rows.map((e) => (
                 <tr key={e.no} className={ngRow(e.no) ? 'ngrow' : ''}>
-                  <td className="no">{e.no}</td>
+                  {LEFT.map((c, i) => (
+                    <td key={c.k} className={`lc ${c.k} ${i < freeze ? 'fz' : ''} ${i === freeze - 1 ? 'fz-last' : ''}`} style={i < freeze ? { left: LEFT_X[i] } : undefined}>
+                      {c.k === 'no' ? e.no : c.k === 'kata' ? e.kata : c.k === 'name' ? e.name : c.k === 'eis' ? e.eis : c.k === 'rank' ? <b>{e.rank}</b> : e.variant}
+                    </td>
+                  ))}
                   {cols.map((c) => {
                     const v = cell(e.no, c.key)
                     const a = part === 'sw' ? o.ai?.cells?.[`${e.no}|${c.key}`] : null
                     return (
                       <React.Fragment key={c.key}>
                         <td className="hasil">
-                          {readOnly ? <span className={`rtag ${v.res === 'NG' ? 'ng' : v.res ? 'ok' : 'empty'}`}>{v.res || '-'}</span>
-                            : <Confirm value={v.res} onChange={(res) => setCell(e.no, c.key, { res })} size="sm" />}
-                          <AiChip cell={a} small />
-                          {v.src === 'AI_OVERRIDDEN' && <span className="ovr">diubah observer</span>}
+                          <select className={`res-sel ${v.res === 'OK' ? 'ok' : v.res === 'NG' ? 'ng' : ''}`} disabled={readOnly} value={v.res || ''} aria-label={`Hasil ${c.short} elemen ${e.no}`}
+                            onChange={(ev) => setCell(e.no, c.key, { res: ev.target.value || null })}>
+                            <option value="">-</option><option value="OK">OK</option><option value="NG">NG</option>
+                          </select>
+                          {a && <AiChip cell={a} small />}
+                          {v.src === 'AI_OVERRIDDEN' && <span className="ovr">diubah</span>}
                         </td>
-                        <td className="el">
-                          <div>{e.el}</div>
-                          {v.res === 'NG' && part === 'sw' && <input className="ng-in" disabled={readOnly} placeholder="Detail NG (wajib)" value={v.detail || ''} onChange={(ev) => setCell(e.no, c.key, { detail: ev.target.value })} />}
-                          {v.res === 'NG' && part === 'm3' && (
-                            <select className="ng-in" disabled={readOnly} value={v.temuan || ''} onChange={(ev) => setCell(e.no, c.key, { temuan: ev.target.value })}>
-                              <option value="">Pilih temuan {c.short}</option>{TEMUAN_3M[c.key].map((t) => <option key={t}>{t}</option>)}
-                            </select>)}
+                        <td className="det">
+                          {part === 'sw' ? (
+                            <input className={`free ${v.res === 'NG' && !v.detail ? 'need' : ''}`} disabled={readOnly} placeholder={v.res === 'NG' ? 'Detail NG' : ''} value={v.detail || ''} onChange={(ev) => setCell(e.no, c.key, { detail: ev.target.value })} aria-label={`Detail ${c.short} elemen ${e.no}`} />
+                          ) : (
+                            <select className="free" disabled={readOnly} value={v.temuan || ''} onChange={(ev) => setCell(e.no, c.key, { temuan: ev.target.value })} aria-label={`Temuan ${c.short} elemen ${e.no}`}>
+                              <option value="">{v.res === 'NG' ? `Pilih temuan ${c.short}` : '-'}</option>{TEMUAN_3M[c.key].map((t) => <option key={t}>{t}</option>)}
+                            </select>
+                          )}
                         </td>
                         <td className="foto">
-                          {v.res === 'NG' ? (
+                          {readOnly ? (v.photo ? <img className="thumb" src={v.photo} alt="Bukti" /> : '') : (
                             <div className="col-c">
-                              {readOnly ? (v.photo ? <img className="thumb" src={v.photo} alt="Bukti" /> : '-') : <PhotoInput value={v.photo} onChange={(ph) => setCell(e.no, c.key, { photo: ph, photoSrc: 'upload' })} label="Upload" small />}
-                              {!readOnly && !v.photo && o.video && part === 'sw' && <button className="link small" disabled={busy === `${e.no}|${c.key}`} onClick={() => fromVideo(e.no, c.key)}><Icon name="camera" size={12} /> {busy === `${e.no}|${c.key}` ? 'Mengambil…' : 'Dari video'}</button>}
+                              <PhotoInput value={v.photo} onChange={(ph) => setCell(e.no, c.key, { photo: ph, photoSrc: 'upload' })} label="" small />
+                              {!v.photo && o.video && part === 'sw' && v.res === 'NG' && <button className="link xs" disabled={busy === `${e.no}|${c.key}`} onClick={() => fromVideo(e.no, c.key)}>{busy === `${e.no}|${c.key}` ? '…' : 'Dari video'}</button>}
                             </div>
-                          ) : <span className="muted">-</span>}
+                          )}
                         </td>
                       </React.Fragment>
                     )
@@ -201,7 +238,6 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
             </tbody>
           </table>
         </div>
-        {errs.length > 0 && <ul className="errs">{errs.slice(0, 8).map((x) => <li key={x}>{x}</li>)}{errs.length > 8 && <li>… dan {errs.length - 8} lainnya</li>}</ul>}
       </section>
 
       <footer className="card foot mt">
@@ -210,6 +246,7 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
         <button className="btn ghost" onClick={() => go('jadwal', { detail: { jobId, day } })}>Kembali</button>
         {!readOnly && <button className="btn success" onClick={save}><Icon name="check" size={14} stroke={3} /> Simpan SW Observasi Checksheet</button>}
       </footer>
+      {warn && <SaveWarn items={warn} onCancel={() => setWarn(null)} onSave={() => { setWarn(null); doSave() }} />}
     </main>
   )
 }
