@@ -1,89 +1,124 @@
-import React, { useCallback, useMemo, useState } from 'react'
-import { OBSERVER, SCHEDULE, MODELS, JOBS, ELEMENTS, ITEM_CHECKS, ALL_COLS, TAKT_TIME, mockAnalyze } from './data.js'
-import { DEFAULT_THRESHOLD, deriveItem, fmtTs, colLabel, isM3 } from './logic.js'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
+import { OBSERVER, SCHEDULE, JOBS, ELEMENTS, ALL_COLS, TAKT_TIME, MODELS, mockAnalyze } from './data.js'
+import { DEFAULT_THRESHOLD, colLabel, fmtTs } from './logic.js'
+import { usePersisted, resetAll, videoDb, uid } from './store.js'
 import CameraModal from './CameraModal.jsx'
 import Analysis from './Analysis.jsx'
-import AiResult, { ResultChip, SourceBadge } from './AiResult.jsx'
+import AiResult, { SourceBadge } from './AiResult.jsx'
 import Checksheet from './Checksheet.jsx'
 import MasterArea from './MasterArea.jsx'
+import MainSchedule from './MainSchedule.jsx'
+import DetailSW from './DetailSW.jsx'
+import Stopwatch, { evalCycles } from './Stopwatch.jsx'
+import Summary from './Summary.jsx'
 
-const FSD_EXAMPLE_5X = [58, 62, 59, 75, 60] // contoh FSD F-07
+const ITEM_OF_COL = { uk: 'Check urutan kerja', fs: 'Fundamental Skill', kpm: 'Key Point (mata)', kpt: 'Key Point (tangan)', kpk: 'Key Point (kaki)', muri: 'Muri', mura: 'Mura', muda: 'Muda' }
+const MAX_MB = 100 // VA-04
 
 export default function App() {
-  const [jobs, setJobs] = useState(JOBS)
-  const [jobId, setJobId] = useState('J01')
+  const [jobs, setJobs] = usePersisted('jobs', JOBS)
+  const [schedule, setSchedule] = usePersisted('schedule', {}) // jobId → { status, model }
+  const [obsAll, setObsAll] = usePersisted('obs', {}) // `${job}|${model}` → { sheet, cycles, evidence, ai }
+  const [findings, setFindings] = usePersisted('findings', [])
+  const [threshold, setThreshold] = usePersisted('threshold', DEFAULT_THRESHOLD)
+  const [runs, setRuns] = usePersisted('runs', 0)
+  const [nav, setNav] = useState({ screen: 'schedule' }) // schedule | detail | sw | 3m | ai | summary | master
+  const [jobId, setJobId] = useState(null)
   const [model, setModel] = useState('Veloz')
-  const [screen, setScreen] = useState('detail') // detail | sw | 3m | ai | master
-  const [modal, setModal] = useState(null) // camera | analysis | temuan | saved
-  const [sheets, setSheets] = useState({}) // `${job}|${model}` → { "no|col": cell }
-  const [videoAi, setVideoAi] = useState({}) // `${job}|${model}` → { video, result, overrides, applied }
-  const [cycles, setCycles] = useState({})
-  const [threshold, setThreshold] = useState(DEFAULT_THRESHOLD)
-  const [runs, setRuns] = useState(0)
+  const [modal, setModal] = useState(null) // { type: camera|analysis|stopwatch|saved|reset, ... }
   const [toast, setToast] = useState('')
-  const [pendingVideo, setPendingVideo] = useState(null)
+  const toastTimer = useRef(0)
+  const evFileRef = useRef(null)
 
   const job = jobs.find((j) => j.id === jobId)
   const ctxKey = `${jobId}|${model}`
-  const sheet = sheets[ctxKey] || {}
-  const va = videoAi[ctxKey]
-  const elements = useMemo(() => ELEMENTS[jobId].filter((e) => e.variant === 'All' || e.variant === model), [jobId, model])
-  const c5 = cycles[ctxKey]
+  const obs = obsAll[ctxKey] || {}
+  const elements = useMemo(() => (jobId ? ELEMENTS[jobId].filter((e) => e.variant === 'All' || e.variant === model) : []), [jobId, model])
+  const go = (screen) => { setNav({ screen }); window.scrollTo(0, 0) }
 
-  const flash = (m) => { setToast(m); setTimeout(() => setToast(''), 2600) }
-  const setCell = (key, val) => setSheets((s) => ({ ...s, [ctxKey]: { ...(s[ctxKey] || {}), [key]: val } }))
+  const flash = (m) => {
+    setToast(m)
+    clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(''), 3200)
+  }
+  const updObs = (patch) => setObsAll((o) => ({ ...o, [ctxKey]: { ...(o[ctxKey] || {}), ...(typeof patch === 'function' ? patch(o[ctxKey] || {}) : patch) } }))
+  const setCell = (key, val) => updObs((o) => ({ sheet: { ...(o.sheet || {}), [key]: val } }))
 
-  // ---- alur Video AI ----
-  const onRecorded = (video) => { setPendingVideo(video); setModal('analysis') }
+  function openJob(id) {
+    setJobId(id)
+    setModel(schedule[id]?.model || MODELS[0])
+    go('detail')
+  }
+
+  // ---- Video AI ----
+  function onRecorded(video) {
+    if (modal.purpose === 'ai') setModal({ type: 'analysis', video })
+    else { updObs({ evidence: video }); setModal(null); flash('Evidence video tersimpan.') }
+  }
   const onAnalyzed = useCallback(() => {
+    const video = modal.video
     const run = runs + 1
     setRuns(run)
-    const result = mockAnalyze({ jobId, model, durationSec: pendingVideo.durationSec, run })
-    setVideoAi((v) => ({ ...v, [ctxKey]: { video: pendingVideo, result, overrides: {}, applied: false, status: 'DONE' } }))
+    const result = mockAnalyze({ jobId, model, durationSec: video.durationSec, run })
+    updObs({ ai: { video, result, overrides: {}, applied: false, status: 'DONE', analyzedAt: new Date().toISOString() } })
     setModal(null)
-    setScreen('ai')
-  }, [runs, jobId, model, pendingVideo, ctxKey])
+    go('ai')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal, runs, jobId, model, ctxKey])
 
-  const setOverrides = (fn) => setVideoAi((v) => ({ ...v, [ctxKey]: { ...v[ctxKey], overrides: fn(v[ctxKey].overrides) } }))
+  const setOverrides = (fn) => updObs((o) => ({ ai: { ...o.ai, overrides: fn(o.ai.overrides) } }))
 
   function applyAi(finals) {
-    const next = { ...sheet }
-    for (const [k, f] of Object.entries(finals)) {
-      next[k] = { final: f.final, source: f.source, detail: f.detail, aiFinal: f.eff === 'UNKNOWN' ? null : f.eff, needsManual: f.eff === 'UNKNOWN', ts: va.result.cells[k].ts }
-    }
-    setSheets((s) => ({ ...s, [ctxKey]: next }))
-    setVideoAi((v) => ({ ...v, [ctxKey]: { ...v[ctxKey], applied: true } }))
-    setScreen('detail')
-    flash('Hasil AI diterapkan ke checksheet sebagai saran. Silakan periksa sebelum Simpan & Rekam Actual.')
+    updObs((o) => {
+      const sheet = { ...(o.sheet || {}) }
+      for (const [k, f] of Object.entries(finals)) {
+        sheet[k] = { final: f.final, source: f.source, detail: f.detail, foto: f.foto, aiFinal: f.eff === 'UNKNOWN' ? null : f.eff, needsManual: f.eff === 'UNKNOWN', ts: o.ai.result.cells[k].ts, conf: o.ai.result.cells[k].conf }
+      }
+      return { sheet, ai: { ...o.ai, applied: true } }
+    })
+    go('detail')
+    flash('Hasil AI diterapkan ke checksheet sebagai saran. Periksa dulu sebelum Simpan & Rekam Actual.')
   }
 
-  // ---- ringkasan Detail SW ----
-  const items = ITEM_CHECKS.map((it) => {
-    if (it.stopwatch) {
-      if (!c5) return { ...it, result: null }
-      const avg = c5.reduce((a, b) => a + b, 0) / 5
-      return { ...it, result: avg > TAKT_TIME ? 'NG' : 'OK', avg, over: avg > TAKT_TIME }
-    }
-    return { ...it, ...deriveItem(it, elements, sheet) }
-  })
+  // ---- Evidence file (F-10 existing) ----
+  async function pickEvidence(e) {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    if (!/^video\//.test(f.type) && !/\.(mp4|mov|webm)$/i.test(f.name)) return flash('Format harus MP4 / MOV.')
+    if (f.size > MAX_MB * 1e6) return flash(`Ukuran video melebihi ${MAX_MB} MB.`)
+    const id = uid()
+    const url = await videoDb.put(id, f)
+    const v = document.createElement('video')
+    v.preload = 'metadata'
+    v.onloadedmetadata = () => { updObs({ evidence: { videoId: id, name: f.name, source: 'File', durationSec: isFinite(v.duration) ? v.duration : 0 } }); flash('Evidence video tersimpan.') }
+    v.onerror = () => flash('Video tidak bisa dibaca browser ini.')
+    v.src = url
+  }
 
-  const findings = []
-  for (const e of elements)
-    for (const c of ALL_COLS) {
-      const v = sheet[`${e.no}|${c.key}`]
-      if (v?.final === 'NG') findings.push({ e, col: c.key, ...v })
-    }
-  const pendingManual = elements.flatMap((e) => ALL_COLS.map((c) => sheet[`${e.no}|${c.key}`])).filter((v) => v?.needsManual && !v.final).length
-  const ngNoDetail = findings.filter((f) => !f.detail).length
-
+  // ---- Simpan & Rekam Actual ----
   function save() {
-    if (pendingManual) return flash(`${pendingManual} sel "Tidak Terdeteksi" wajib dinilai manual dulu (VA-02).`)
-    if (ngNoDetail) return flash(`${ngNoDetail} temuan NG belum punya detail (BR-05).`)
-    setModal('saved')
-  }
+    const sheet = obs.sheet || {}
+    const cells = elements.flatMap((e) => ALL_COLS.map((c) => ({ e, col: c.key, v: sheet[`${e.no}|${c.key}`] })))
+    const pending = cells.filter((x) => x.v?.needsManual && !x.v.final).length
+    const ng = cells.filter((x) => x.v?.final === 'NG')
+    const noDetail = ng.filter((x) => !x.v.detail?.trim()).length
+    const filled = cells.filter((x) => x.v?.final).length
+    if (!filled && !obs.cycles) return flash('Belum ada hasil observasi. Isi checksheet atau pakai Rekam Video AI.')
+    if (pending) return flash(`${pending} sel "Tidak Terdeteksi" wajib dinilai manual dulu (VA-02). Buka checksheet SW / 3M.`)
+    if (noDetail) return flash(`${noDetail} temuan NG belum punya detail (BR-05).`)
 
-  function changeCtx(nextJob, nextModel) {
-    setJobId(nextJob); setModel(nextModel)
+    const ev = obs.cycles ? evalCycles(obs.cycles) : null
+    const base = { jobId, jobName: job.name, model, tanggal: SCHEDULE.tanggal, shift: SCHEDULE.shift, observer: OBSERVER.name, status: 'Open', countermeasure: '', due: '', bukti: null, feedback: '' }
+    const fresh = ng.map((x) => ({
+      ...base, id: uid(), col: x.col, item: ITEM_OF_COL[x.col], elNo: x.e.no, elName: x.e.el, detail: x.v.detail, source: x.v.source,
+      foto: x.v.foto || null, ts: x.v.ts, videoId: x.v.ts !== undefined ? obs.ai?.video?.videoId : obs.evidence?.videoId,
+    }))
+    if (ev?.over) fresh.push({ ...base, id: uid(), col: 'cycle', item: 'Ukur waktu kerja 1 Cycle : 5X', detail: `Over Cycle: rata-rata ${ev.avg}s > takt ${TAKT_TIME}s (C: ${obs.cycles.join(', ')})`, source: 'MANUAL' })
+    // simpan ulang: temuan Open lama untuk job+tanggal ini diganti, yang sudah Close dipertahankan
+    setFindings((fs) => [...fs.filter((f) => !(f.jobId === jobId && f.tanggal === SCHEDULE.tanggal && f.status === 'Open')), ...fresh])
+    setSchedule((s) => ({ ...s, [jobId]: { status: 'Actual', model, at: new Date().toISOString() } }))
+    setModal({ type: 'saved', fresh })
   }
 
   return (
@@ -91,183 +126,99 @@ export default function App() {
       <header className="topbar">
         <div className="brand"><span className="logo">SWO</span> SW Observation</div>
         <nav>
-          <button className={screen !== 'master' ? 'on' : ''} onClick={() => setScreen('detail')}>Main Schedule › Detail SW</button>
-          <button className={screen === 'master' ? 'on' : ''} onClick={() => setScreen('master')}>Master › Area Kerja Job</button>
+          <button className={['schedule', 'detail', 'sw', '3m', 'ai'].includes(nav.screen) ? 'on' : ''} onClick={() => go('schedule')}>Main Schedule</button>
+          <button className={nav.screen === 'summary' ? 'on' : ''} onClick={() => go('summary')}>
+            Summary Temuan {findings.some((f) => f.status === 'Open') && <span className="count">{findings.filter((f) => f.status === 'Open').length}</span>}
+          </button>
+          <button className={nav.screen === 'master' ? 'on' : ''} onClick={() => go('master')}>Master Area Kerja Job</button>
         </nav>
-        <div className="user"><span className="proto">PROTOTIPE · data dummy</span>{OBSERVER.name} <span className="muted">({OBSERVER.badge})</span></div>
+        <div className="user">
+          <span className="proto" title="Analisa AI masih data dummy">PROTOTIPE · AI dummy</span>
+          {OBSERVER.name} <span className="muted">({OBSERVER.badge})</span>
+          <button className="btn ghost sm" onClick={() => setModal({ type: 'reset' })}>Reset data</button>
+        </div>
       </header>
 
-      {screen === 'detail' && (
-        <div className="screen">
-          <div className="page-head">
-            <div className="crumb muted">Main Schedule › Tanggal Berjalan {SCHEDULE.tanggal}</div>
-            <div className="page-title">Detail SW Observasi</div>
-            <div className="head-actions">
-              <button className="btn ghost" onClick={() => flash('Tutup (prototipe): kembali ke Main Schedule.')}>Tutup</button>
-              <button className="btn primary" onClick={save}>Simpan &amp; Rekam Actual</button>
-            </div>
-          </div>
+      {nav.screen === 'schedule' && <MainSchedule jobs={jobs} schedule={schedule} findings={findings} onOpen={openJob} />}
 
-          <div className="card hdr">
-            <div><label>Observer / PIC</label><div>{OBSERVER.name} <span className="pill">{SCHEDULE.line}</span></div></div>
-            <div><label>Tanggal</label><div>{SCHEDULE.tanggal}</div></div>
-            <div><label>Shift</label><div><span className="pill red">{SCHEDULE.shift}</span></div></div>
-            <div><label>Department / Section</label><div>{SCHEDULE.department} / {SCHEDULE.section}</div></div>
-            <div><label>Line / Group</label><div>{SCHEDULE.line} / {SCHEDULE.group}</div></div>
-            <div>
-              <label>Job (demo: bisa diganti)</label>
-              <select value={jobId} onChange={(e) => changeCtx(e.target.value, model)}>
-                {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} – {j.pos}</option>)}
-              </select>
-            </div>
-            <div className="span2">
-              <label>Model Kendaraan</label>
-              <div className="toggle">
-                {MODELS.map((m) => <button key={m} className={m === model ? 'on' : ''} onClick={() => changeCtx(jobId, m)}>{m}</button>)}
-              </div>
-            </div>
-          </div>
-
-          <div className="detail-grid">
-            <div className="card">
-              <table className="grid">
-                <thead>
-                  <tr><th>Kategori</th><th>Item Check</th><th>Alat Check</th><th>Metode</th><th>Standar</th><th className="center" style={{ width: 130 }}>Hasil</th><th style={{ width: 150 }}>Temuan Problem</th></tr>
-                </thead>
-                <tbody>
-                  {items.map((it, i) => {
-                    const first = i === 0 || items[i - 1].cat !== it.cat
-                    const span = items.filter((x) => x.cat === it.cat).length
-                    return (
-                      <tr key={it.id}>
-                        {first && (
-                          <td rowSpan={span} className="cat">
-                            <button className="catbtn" onClick={() => setScreen(it.cat === '3M' ? '3m' : 'sw')}>
-                              {it.cat === '3M' ? '3M (MURI MURA MUDA)' : 'STANDARIZE WORK'}
-                            </button>
-                          </td>
-                        )}
-                        <td>{it.item}</td><td>{it.alat}</td><td>{it.metode}</td><td>{it.standar}</td>
-                        <td className="center">
-                          {it.stopwatch ? (
-                            <div>
-                              {c5 ? <div className={it.over ? 'txt-ng' : 'txt-ok'}><b>{it.avg.toFixed(1)} s</b> · {it.over ? `OVER (Lebih ${Math.round(it.avg - TAKT_TIME)}s)` : 'OK'}</div> : null}
-                              <button className="btn ghost sm" onClick={() => { setCycles((c) => ({ ...c, [ctxKey]: FSD_EXAMPLE_5X })); flash('Layar existing F-07 (tidak dibuat ulang). Diisi contoh FSD: 58, 62, 59, 75, 60.') }}>
-                                {c5 ? 'Edit' : 'Input'} Waktu Siklus (5X)
-                              </button>
-                              {va?.result && <div className="muted small">AI: 1 cycle ≈ {va.result.cycleSec} s (fase 2)</div>}
-                            </div>
-                          ) : (
-                            <div className="res">
-                              <ResultChip value={it.result} />
-                              {it.anyAi && <SourceBadge source="AI" />}
-                              {it.pending > 0 && <div className="txt-warn small">{it.pending} perlu dinilai</div>}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          {it.stopwatch
-                            ? (it.over ? <span className="txt-ng">Over Cycle</span> : c5 ? 'No Finding' : '')
-                            : it.result === 'NG' ? <button className="link" onClick={() => setModal({ type: 'temuan', item: it })}>Detail temuan</button>
-                              : it.result === 'OK' ? 'No Finding' : ''}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="side">
-              <div className="card evidence">
-                <div className="ev-title">Evidence Video Observasi</div>
-                <div className="ev-box">
-                  {va?.video?.url ? <video src={va.video.url} muted playsInline controls /> : <span className="muted">{va ? 'Rekaman simulasi' : 'Belum Ada Rekaman Evidance'}</span>}
-                </div>
-                <div className="ev-actions">
-                  <button className="btn ghost sm" onClick={() => flash('Fitur existing F-10 (tidak diubah).')}>Pilih file video</button>
-                  <button className="btn ghost sm" onClick={() => flash('Fitur existing F-10 (tidak diubah).')}>Kamera</button>
-                </div>
-
-                <div className="ai-block">
-                  <div className="ai-block-head">Video AI <span className="tag-new">BARU</span></div>
-                  <p className="small">Rekam 1 job di pos <b>{job.pos}</b>, AI memberi saran OK / NG per item check. Observer tetap mengkonfirmasi.</p>
-                  <button className="btn ai" onClick={() => setModal('camera')}>● Rekam Video AI</button>
-                  {va && (
-                    <div className="ai-status">
-                      <div><span className="status done">Analisa selesai</span> {va.applied ? <span className="status applied">Sudah diterapkan</span> : <span className="status wait">Belum diterapkan</span>}</div>
-                      <div className="muted small">{va.video.source} · {fmtTs(va.video.durationSec)} · {va.result.model_version}</div>
-                      <button className="btn ghost sm" onClick={() => setScreen('ai')}>Lihat Hasil AI</button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="card legend">
-                <div className="ev-title">Ringkasan</div>
-                <div className="small">Temuan NG: <b>{findings.length}</b> · AI: {findings.filter((f) => f.source === 'AI').length} · Override: {findings.filter((f) => f.source === 'AI_OVERRIDDEN').length} · Manual: {findings.filter((f) => f.source === 'MANUAL').length}</div>
-                {pendingManual > 0 && <div className="warn-box">{pendingManual} sel Tidak Terdeteksi perlu dinilai manual di checksheet.</div>}
-              </div>
-            </div>
-          </div>
-        </div>
+      {nav.screen === 'detail' && job && (
+        <DetailSW job={job} model={model} setModel={setModel} elements={elements} obs={obs}
+          isActual={schedule[jobId]?.status === 'Actual' && schedule[jobId]?.model === model}
+          onOpenSheet={go}
+          onStopwatch={() => setModal({ type: 'stopwatch' })}
+          onCamera={(p) => (p === 'evidence-file' ? evFileRef.current.click() : setModal({ type: 'camera', purpose: p }))}
+          onAiResult={() => go('ai')}
+          onSave={save}
+          onClose={() => { go('schedule'); if (obs.sheet || obs.cycles) flash('Isian tersimpan sebagai draft.') }}
+          onDeleteEvidence={() => updObs({ evidence: null })} />
       )}
 
-      {(screen === 'sw' || screen === '3m') && (
-        <Checksheet kind={screen} job={job} model={model} elements={elements} sheet={sheet} setCell={setCell} onBack={() => setScreen('detail')} />
+      {(nav.screen === 'sw' || nav.screen === '3m') && job && (
+        <Checksheet kind={nav.screen} job={job} model={model} elements={elements} sheet={obs.sheet || {}} setCell={setCell} onBack={() => go('detail')} />
       )}
 
-      {screen === 'ai' && va && (
-        <AiResult job={job} model={model} video={va.video} result={va.result} threshold={threshold} setThreshold={setThreshold}
-          overrides={va.overrides} setOverrides={setOverrides} onApply={applyAi}
-          onBack={() => setScreen('detail')} onRerecord={() => { setScreen('detail'); setModal('camera') }} />
+      {nav.screen === 'ai' && job && obs.ai && (
+        <AiResult job={job} model={model} video={obs.ai.video} result={obs.ai.result} threshold={threshold} setThreshold={setThreshold}
+          overrides={obs.ai.overrides} setOverrides={setOverrides} onApply={applyAi}
+          onBack={() => go('detail')} onRerecord={() => { go('detail'); setModal({ type: 'camera', purpose: 'ai' }) }} />
       )}
 
-      {screen === 'master' && <MasterArea jobs={jobs} setJobs={setJobs} onBack={() => setScreen('detail')} />}
+      {nav.screen === 'summary' && <Summary findings={findings} setFindings={setFindings} />}
+      {nav.screen === 'master' && <MasterArea jobs={jobs} setJobs={setJobs} onBack={() => go('schedule')} />}
 
-      {modal === 'camera' && <CameraModal job={job} onCancel={() => setModal(null)} onDone={onRecorded} />}
-      {modal === 'analysis' && pendingVideo && <Analysis video={pendingVideo} onDone={onAnalyzed} />}
+      <input ref={evFileRef} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={pickEvidence} />
 
-      {modal?.type === 'temuan' && (
-        <div className="modal-back" onClick={() => setModal(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Detail Temuan Problem – {modal.item.item}</h3>
-            <table className="grid">
-              <thead><tr><th>Elemen</th><th>Kolom</th><th>Deskripsi Temuan (NG)</th><th>Sumber</th><th>Video</th></tr></thead>
-              <tbody>
-                {findings.filter((f) => modal.item.cols.includes(f.col)).map((f) => (
-                  <tr key={`${f.e.no}${f.col}`}><td>{f.e.no}. {f.e.el}</td><td>{colLabel(f.col)}</td><td>{f.detail || <i className="txt-warn">belum diisi</i>}</td><td><SourceBadge source={f.source} /></td><td>{f.ts !== undefined ? fmtTs(f.ts) : '-'}</td></tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="modal-actions"><button className="btn primary" onClick={() => setModal(null)}>Tutup</button></div>
-          </div>
-        </div>
+      {modal?.type === 'camera' && <CameraModal job={job} purpose={modal.purpose} onCancel={() => setModal(null)} onDone={onRecorded} />}
+      {modal?.type === 'analysis' && <Analysis video={modal.video} onDone={onAnalyzed} />}
+      {modal?.type === 'stopwatch' && (
+        <Stopwatch initial={obs.cycles} aiCycle={obs.ai?.result?.cycleSec}
+          onClose={() => setModal(null)}
+          onApply={(c) => { updObs({ cycles: c }); setModal(null); const ev = evalCycles(c); flash(ev.over ? `OVER: rata-rata ${ev.avg}s > takt ${TAKT_TIME}s → Temuan "Over Cycle".` : `Waktu siklus OK (rata-rata ${ev.avg}s).`) }} />
       )}
 
-      {modal === 'saved' && (
+      {modal?.type === 'saved' && (
         <div className="modal-back">
           <div className="modal">
             <h3>✓ Tersimpan – status jadwal menjadi Actual</h3>
-            <p className="muted">{findings.length + (c5 && items[6].over ? 1 : 0)} temuan masuk Summary Temuan SW dengan status Open (BR-07).</p>
+            <p className="muted">{modal.fresh.length} temuan masuk Summary Temuan SW dengan status Open (BR-07).</p>
             <table className="grid">
               <thead><tr><th>Item</th><th>Temuan</th><th>Sumber (VA-01)</th><th>Evidence</th></tr></thead>
               <tbody>
-                {findings.map((f) => (
-                  <tr key={`${f.e.no}${f.col}`}><td>{colLabel(f.col)} – elemen {f.e.no}</td><td>{f.detail}</td><td><code>{f.source}</code></td><td>{f.ts !== undefined ? `video ${fmtTs(f.ts)}` : '-'}</td></tr>
+                {modal.fresh.map((f) => (
+                  <tr key={f.id}><td>{f.item}{f.elNo ? ` – elemen ${f.elNo}` : ''}</td><td>{f.detail}</td><td><SourceBadge source={f.source} /></td><td>{f.foto ? 'foto' : ''}{f.foto && f.ts !== undefined ? ' + ' : ''}{f.ts !== undefined ? `video ${fmtTs(f.ts)}` : ''}{!f.foto && f.ts === undefined ? '-' : ''}</td></tr>
                 ))}
-                {c5 && items[6].over && <tr><td>Ukur waktu kerja 5X</td><td>Over Cycle</td><td><code>MANUAL</code></td><td>-</td></tr>}
-                {!findings.length && !(c5 && items[6].over) && <tr><td colSpan={4} className="muted">Tidak ada temuan.</td></tr>}
+                {!modal.fresh.length && <tr><td colSpan={4} className="muted">Tidak ada temuan. Semua item OK.</td></tr>}
               </tbody>
             </table>
-            <div className="modal-actions"><button className="btn primary" onClick={() => setModal(null)}>OK</button></div>
+            <div className="modal-actions spread">
+              <button className="btn ghost" onClick={() => { setModal(null) }}>Tetap di Detail SW</button>
+              <div className="row">
+                <button className="btn ghost" onClick={() => { setModal(null); go('summary') }}>Buka Summary Temuan</button>
+                <button className="btn primary" onClick={() => { setModal(null); go('schedule') }}>Kembali ke Main Schedule</button>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {toast && <div className="toast">{toast}</div>}
+      {modal?.type === 'reset' && (
+        <div className="modal-back" onClick={() => setModal(null)}>
+          <div className="modal sm" onClick={(e) => e.stopPropagation()}>
+            <h3>Reset semua data prototipe?</h3>
+            <p className="muted">Jadwal, isian checksheet, hasil AI, video, temuan dan setelan Area Kerja Job di browser ini akan dikosongkan.</p>
+            <div className="modal-actions">
+              <div className="row">
+                <button className="btn ghost" onClick={() => setModal(null)}>Batal</button>
+                <button className="btn primary" onClick={async () => { await resetAll(); location.reload() }}>Reset</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   )
 }
 
-export { isM3 }
+export { colLabel }

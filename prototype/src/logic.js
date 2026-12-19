@@ -29,11 +29,12 @@ export function finalCell(cell, override, threshold) {
       final: override.result,
       source: same ? 'AI' : eff === 'UNKNOWN' ? 'MANUAL' : 'AI_OVERRIDDEN',
       detail: override.detail ?? (same ? cell.detail : ''),
+      foto: override.foto || null,
       eff,
     }
   }
-  if (eff === 'UNKNOWN') return { final: null, source: 'AI', detail: '', eff }
-  return { final: eff, source: 'AI', detail: cell.detail, eff }
+  if (eff === 'UNKNOWN') return { final: null, source: 'AI', detail: '', foto: null, eff }
+  return { final: eff, source: 'AI', detail: cell.detail, foto: null, eff }
 }
 
 /** Hasil item di Detail SW diturunkan dari kolom checksheet (FSD F-06, usulan). */

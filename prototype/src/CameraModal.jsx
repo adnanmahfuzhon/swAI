@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import Overlay from './Overlay.jsx'
 import { TAKT_TIME } from './data.js'
 import { fmtTs } from './logic.js'
+import { videoDb, uid } from './store.js'
+
+const MAX_MB = 100 // VA-04 (usulan)
 
 /** Gambar adegan conveyor simulasi (dipakai bila kamera tidak tersedia). */
 function drawSim(ctx, w, h, t, job) {
@@ -50,7 +53,8 @@ function drawSim(ctx, w, h, t, job) {
   ctx.fillText('SIMULASI KAMERA (data dummy)', 16, h - 16)
 }
 
-export default function CameraModal({ job, onCancel, onDone }) {
+export default function CameraModal({ job, purpose = 'ai', onCancel, onDone }) {
+  const isAi = purpose === 'ai'
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const fileRef = useRef(null)
@@ -63,6 +67,8 @@ export default function CameraModal({ job, onCancel, onDone }) {
   const [recording, setRecording] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [align, setAlign] = useState(0.92)
+  const [fileErr, setFileErr] = useState('')
+  const [saving, setSaving] = useState(false)
 
   // Buka kamera belakang tablet; bila gagal pakai simulasi
   useEffect(() => {
@@ -133,21 +139,31 @@ export default function CameraModal({ job, onCancel, onDone }) {
     const dur = (performance.now() - startRef.current) / 1000
     setRecording(false)
     const rec = recRef.current
-    const finish = () => {
+    const finish = async () => {
       const blob = chunksRef.current.length ? new Blob(chunksRef.current, { type: chunksRef.current[0].type || 'video/webm' }) : null
-      onDone({ url: blob ? URL.createObjectURL(blob) : null, durationSec: dur, source: mode === 'camera' ? 'Kamera' : 'Simulasi', name: `SWO_${job.id}_${Date.now()}.webm` })
+      setSaving(true)
+      const id = blob ? uid() : null
+      if (blob) await videoDb.put(id, blob)
+      onDone({ videoId: id, durationSec: dur, source: mode === 'camera' ? 'Kamera' : 'Simulasi', name: `SWO_${job.id}_${Date.now()}.webm`, sizeMb: blob ? blob.size / 1e6 : 0 })
     }
     if (rec && rec.state !== 'inactive') { rec.onstop = finish; rec.stop() } else finish()
   }
 
-  function pickFile(e) {
+  async function pickFile(e) {
     const f = e.target.files?.[0]
+    e.target.value = ''
     if (!f) return
-    const url = URL.createObjectURL(f)
+    setFileErr('')
+    if (!/^video\/(mp4|quicktime|webm)$/.test(f.type) && !/\.(mp4|mov|webm)$/i.test(f.name)) return setFileErr('Format harus MP4 / MOV (VA-04).')
+    if (f.size > MAX_MB * 1e6) return setFileErr(`Ukuran ${(f.size / 1e6).toFixed(0)} MB melebihi batas ${MAX_MB} MB (VA-04).`)
+    setSaving(true)
+    const id = uid()
+    const url = await videoDb.put(id, f)
     const v = document.createElement('video')
     v.preload = 'metadata'
-    v.onloadedmetadata = () => onDone({ url, durationSec: isFinite(v.duration) ? v.duration : TAKT_TIME, source: 'File', name: f.name, sizeMb: f.size / 1e6 })
-    v.onerror = () => onDone({ url, durationSec: TAKT_TIME, source: 'File', name: f.name, sizeMb: f.size / 1e6 })
+    const done = (d) => onDone({ videoId: id, durationSec: d, source: 'File', name: f.name, sizeMb: f.size / 1e6 })
+    v.onloadedmetadata = () => done(isFinite(v.duration) ? v.duration : TAKT_TIME)
+    v.onerror = () => { setSaving(false); setFileErr('Video tidak bisa dibaca browser ini.') }
     v.src = url
   }
 
@@ -159,18 +175,20 @@ export default function CameraModal({ job, onCancel, onDone }) {
       <div className="cam">
         <div className="cam-top">
           <div>
-            <div className="cam-title">Rekam Video AI <span className="tag-new">BARU</span></div>
-            <div className="cam-sub">{job.pos} · {job.name} · Takt {TAKT_TIME} s · rekam minimal 1 cycle</div>
+            <div className="cam-title">{isAi ? <>Rekam Video AI <span className="tag-new">BARU</span></> : 'Rekam Evidence Video'}</div>
+            <div className="cam-sub">{job.pos} · {job.name} · Takt {TAKT_TIME} s{isAi ? ' · rekam minimal 1 cycle' : ''}</div>
           </div>
-          <button className="btn ghost light" onClick={onCancel} disabled={recording}>Batal</button>
+          <button className="btn ghost light" onClick={onCancel} disabled={recording || saving}>Batal</button>
         </div>
 
         <div className="cam-stage">
           <video ref={videoRef} playsInline muted className={mode === 'camera' ? '' : 'hidden'} />
           {mode === 'sim' && <canvas ref={canvasRef} width={1280} height={720} />}
           {mode === 'init' && <div className="cam-init">Membuka kamera…</div>}
-          {mode !== 'init' && <Overlay job={job} aligned={aligned} />}
-          {mode !== 'init' && (
+          {mode !== 'init' && isAi && job.refImg && <img className="ref-ghost" src={job.refImg} alt="" />}
+          {mode !== 'init' && isAi && <Overlay job={job} aligned={aligned} />}
+          {saving && <div className="cam-init">Menyimpan video…</div>}
+          {mode !== 'init' && isAi && (
             <div className={`align-pill ${aligned ? 'ok' : 'warn'}`}>
               {aligned ? '✓ Area kerja terdeteksi' : '⚠ Arahkan kamera ke kotak area kerja'} · {Math.round(align * 100)}%
             </div>
@@ -180,9 +198,12 @@ export default function CameraModal({ job, onCancel, onDone }) {
         </div>
 
         <div className="cam-bottom">
-          <div className="cam-guide">
-            <b>Panduan:</b> {job.note} Pegang tablet stabil; posisi boleh bergeser, asalkan pos tetap di dalam kotak.
-          </div>
+          {isAi && (
+            <div className="cam-guide">
+              <b>Panduan:</b> {job.note} Pegang tablet stabil; posisi boleh bergeser, asalkan pos tetap di dalam kotak.
+            </div>
+          )}
+          {fileErr && <div className="cam-err">{fileErr}</div>}
           <div className="cycle">
             <div className="cycle-bar"><div style={{ width: `${progress * 100}%` }} className={progress >= 1 ? 'full' : ''} /></div>
             <div className="cycle-txt">{fmtTs(elapsed)} / {fmtTs(TAKT_TIME)} (1 cycle)</div>
@@ -190,13 +211,13 @@ export default function CameraModal({ job, onCancel, onDone }) {
           <div className="cam-actions">
             {!recording ? (
               <>
-                <button className="btn ghost light" onClick={() => fileRef.current.click()}>Pilih file video</button>
-                <button className="rec-btn" onClick={start} disabled={mode === 'init'} aria-label="Mulai rekam"><span /></button>
+                <button className="btn ghost light" disabled={saving} onClick={() => fileRef.current.click()}>Pilih file video</button>
+                <button className="rec-btn" onClick={start} disabled={mode === 'init' || saving} aria-label="Mulai rekam"><span /></button>
                 <span style={{ width: 150 }} />
               </>
             ) : (
               <>
-                <span className="cam-warn">{progress < 1 ? 'Belum 1 cycle – untuk demo boleh dihentikan.' : '1 cycle tercapai.'}</span>
+                <span className="cam-warn">{!isAi ? '' : progress < 1 ? 'Belum 1 cycle – untuk demo boleh dihentikan.' : '1 cycle tercapai.'}</span>
                 <button className="rec-btn on" onClick={stop} aria-label="Stop rekam"><span /></button>
                 <span style={{ width: 150 }} />
               </>

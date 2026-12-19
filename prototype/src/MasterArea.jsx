@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import Overlay from './Overlay.jsx'
+import { compressImage, fileToDataUrl } from './store.js'
+import { JOBS } from './data.js'
 
 /** Master Area Kerja Job (BARU, D-3): panduan posisi kamera per job / pos conveyor. */
 export default function MasterArea({ jobs, setJobs, onBack }) {
@@ -19,7 +21,7 @@ export default function MasterArea({ jobs, setJobs, onBack }) {
       <div className="page-head">
         <button className="btn ghost" onClick={onBack}>← Kembali</button>
         <div className="page-title">Master Checksheet › Area Kerja Job <span className="tag-new">BARU · Video AI</span></div>
-        <div className="head-actions"><span className="muted small">Perubahan tersimpan di memori browser (prototipe)</span></div>
+        <div className="head-actions"><span className="muted small">Perubahan tersimpan otomatis di browser ini</span></div>
       </div>
       <div className="master-grid">
         <div className="card job-list">
@@ -32,6 +34,7 @@ export default function MasterArea({ jobs, setJobs, onBack }) {
         <div className="card">
           <div className="preview">
             <div className="preview-bg" />
+            {job.refImg && <img className="ref-ghost" src={job.refImg} alt="" />}
             <Overlay job={job} />
           </div>
           <p className="muted small">Pratinjau overlay seperti yang dilihat observer di kamera tablet. Area rekam per <b>pos conveyor</b>, bukan per item check.</p>
@@ -53,8 +56,15 @@ export default function MasterArea({ jobs, setJobs, onBack }) {
           {slider('w', 'Lebar', 30, 90)}
           {slider('h', 'Tinggi', 30, 70)}
           <label>Catatan posisi kamera<textarea rows={3} value={job.note} onChange={(e) => upd({ note: e.target.value })} /></label>
-          <label>Gambar referensi area (opsional)<input type="file" accept="image/*" disabled /></label>
-          <span className="muted small">Upload gambar referensi belum aktif di prototipe.</span>
+          <label>Gambar referensi area (opsional)
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = ''
+              if (f) upd({ refImg: await compressImage(await fileToDataUrl(f), 960) })
+            }} />
+          </label>
+          {job.refImg && <button className="btn ghost sm" onClick={() => upd({ refImg: null })}>Hapus gambar referensi</button>}
+          <span className="muted small">Gambar tampil samar di belakang overlay kamera sebagai acuan posisi.</span>
+          <button className="btn ghost sm" onClick={() => setJobs((js) => js.map((j) => (j.id === id ? JOBS.find((x) => x.id === id) : j)))}>Kembalikan ke default</button>
         </div>
       </div>
     </div>

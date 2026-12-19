@@ -19,25 +19,33 @@ Prototipe web untuk mencoba alur fitur Video AI. **Analisa AI masih mock (data d
 
 `npm run build:single` menghasilkan satu file `dist-single/index.html` yang bisa dibuka langsung.
 
-## Alur yang bisa dicoba
-1. **Detail SW Observasi** (layar existing F-06) → panel Evidence Video → tombol **Rekam Video AI** (BARU).
-2. **Kamera + overlay area kerja job**: kotak pos conveyor, posisi unit, zona operator, arah conveyor, indikator "area kerja terdeteksi" (handheld, D-2), progress 1 cycle vs Takt Time. Bisa juga **Pilih file video** (MP4/MOV).
-3. **Analisa AI berjalan** (mock ±4 detik).
-4. **Hasil Analisa Video AI**: per elemen kerja × kolom (Urutan Kerja, FS, Key Point mata/tangan/kaki, Muri, Mura, Muda) → OK / NG / Tidak Terdeteksi + confidence + timestamp (klik untuk loncat ke video). Ambang confidence bisa digeser (VA-02, default 70%). Ketuk sel untuk **override** OK/NG; NG wajib detail (SW: teks, 3M: pilihan temuan).
-5. **Terapkan ke Checksheet** → hasil masuk ke Detail SW & checksheet F-08/F-09 dengan badge sumber `AI` / `Override` / `Manual` (VA-01).
-6. **Simpan & Rekam Actual** ditolak bila masih ada sel Tidak Terdeteksi (VA-02) atau NG tanpa detail (BR-05); bila lolos, temuan masuk Summary dengan sumbernya (BR-07).
-7. Menu **Master › Area Kerja Job** (BARU, D-3): atur pos, arah conveyor, sisi operator, kotak area & catatan posisi kamera per job.
+## Alur yang bisa dicoba (semua tombol berfungsi)
+1. **Main Schedule**: daftar job Tanggal Berjalan (status Plan / Actual) → **Lakukan SWO**.
+2. **Detail SW Observasi** (F-06): pilih model, buka checksheet SW / 3M, **Input Waktu Siklus (5X)** (stopwatch Start/Stop per siklus atau ketik detik; rata-rata, fluktuasi, efisiensi, OVER otomatis), **Evidence Video** (Pilih file video / Kamera).
+3. **Rekam Video AI** (BARU): kamera tablet + overlay area kerja job (kotak pos conveyor, unit, zona operator, arah conveyor, gambar referensi samar), indikator area terdeteksi, progress 1 cycle vs Takt Time. Bisa juga **Pilih file video** (MP4/MOV/WebM, maks 100 MB – VA-04). Bila kamera tidak tersedia, otomatis **simulasi kamera**.
+4. **Analisa AI berjalan** (mock ±4 detik), lalu **Hasil Analisa Video AI**: per elemen kerja × kolom (Urutan Kerja, FS, Key Point mata/tangan/kaki, Muri, Mura, Muda) → OK / NG / Tidak Terdeteksi + confidence + timestamp (klik untuk loncat ke video). Ambang confidence bisa digeser (VA-02, default 70%).
+5. **Override** observer per sel (OK / NG / kembalikan ke saran AI). NG wajib detail (SW: teks, 3M: pilihan temuan) dan bisa diberi **bukti foto** (upload atau **ambil frame video** di timestamp temuan).
+6. **Terapkan ke Checksheet** → hasil masuk Detail SW & checksheet F-08/F-09 dengan badge sumber `AI` / `Override` / `Manual` (VA-01). Sel Tidak Terdeteksi ditandai "nilai manual".
+7. **Simpan & Rekam Actual**: ditolak bila masih ada sel Tidak Terdeteksi (VA-02) atau NG tanpa detail (BR-05). Bila lolos: status jadwal → Actual, temuan NG + Over Cycle masuk **Summary Temuan** (BR-07) dengan sumber, foto dan potongan video.
+8. **Summary Temuan**: filter Open / Close, isi Countermeasure, Due Date, Bukti Improvement, Feedback SH/DpH; **Close** hanya bila countermeasure & bukti ada; bisa dibuka lagi.
+9. **Master Area Kerja Job** (BARU, D-3): pos, arah conveyor, sisi operator, kotak area, catatan posisi kamera, gambar referensi.
+10. Semua data (termasuk video, di IndexedDB) **tersimpan di browser** dan tetap ada setelah refresh. Tombol **Reset data** di kanan atas mengosongkan semuanya.
 
 ## Batasan / asumsi (usulan)
-- Layar existing (Detail SW, Checksheet, Stopwatch 5X) disusun dari FSD v0.1, **belum dari screenshot layar DEV**. Bagian baru ditandai badge ungu **BARU**.
-- Data job, elemen kerja, operator dan hasil AI adalah dummy (`src/data.js`, fungsi `mockAnalyze`).
-- VA-03 (isi Stopwatch 5X dari video) hanya ditampilkan sebagai estimasi, belum mengisi F-07.
-- Tidak ada backend; data hilang saat halaman di-refresh.
+- **Analisa AI masih dummy** (`mockAnalyze` di `src/data.js`): hasil acak tapi tetap per job/model/percobaan, belum membaca isi video. Tempat menyambungkan model AI sungguhan: ganti `mockAnalyze` dengan panggilan API (lihat Open Issue no. 1 di FEATURE_Video-AI.md).
+- Layar existing (Main Schedule, Detail SW, Checksheet, Stopwatch 5X, Summary) disusun dari FSD v0.1, **belum dari screenshot layar DEV**. Bagian baru ditandai badge ungu **BARU**.
+- Tidak ada backend/login; data hanya di browser yang dipakai.
 
 ## Struktur kode
 | File | Isi |
 |---|---|
-| `src/App.jsx` | Detail SW Observasi, alur, validasi simpan |
+| `src/App.jsx` | Navigasi, alur Video AI, validasi Simpan & Rekam Actual |
+| `src/MainSchedule.jsx` | Main Schedule (Plan / Actual) |
+| `src/DetailSW.jsx` | Detail SW Observasi + blok Video AI |
+| `src/Stopwatch.jsx` | Stopwatch 5X (F-07) |
+| `src/Summary.jsx` | Summary Temuan & tindak lanjut |
+| `src/PhotoInput.jsx` | Upload bukti foto (kompres otomatis) |
+| `src/store.js` | Simpan data (localStorage) & video (IndexedDB), ambil frame video |
 | `src/CameraModal.jsx` | Kamera / simulasi, rekam, pilih file |
 | `src/Overlay.jsx` | Overlay panduan area kerja job |
 | `src/Analysis.jsx` | Status analisa (mock) |

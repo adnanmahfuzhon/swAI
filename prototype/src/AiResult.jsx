@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { SW_COLS, M3_COLS, ALL_COLS, TEMUAN_3M } from './data.js'
 import { finalCell, fmtTs, pct, isM3, colLabel } from './logic.js'
+import { useVideoUrl, grabFrame } from './store.js'
+import PhotoInput from './PhotoInput.jsx'
 
 const LABEL = { OK: 'OK', NG: 'NG', UNKNOWN: 'Tidak Terdeteksi' }
 const SRC = { AI: 'AI', MANUAL: 'Manual', AI_OVERRIDDEN: 'Override' }
@@ -19,6 +21,8 @@ export default function AiResult({ job, model, video, result, threshold, setThre
   const [tab, setTab] = useState('sw')
   const [sel, setSel] = useState(null) // key "no|col"
   const vref = useRef(null)
+  const videoUrl = useVideoUrl(video.videoId)
+  const [grabErr, setGrabErr] = useState('')
   const cols = tab === 'sw' ? SW_COLS : M3_COLS
 
   const finals = useMemo(() => {
@@ -49,6 +53,15 @@ export default function AiResult({ job, model, video, result, threshold, setThre
     if (ov) n[key] = ov; else delete n[key]
     return n
   })
+  // ubah sebagian isi override; bila belum ada override, mulai dari saran AI
+  const patchOv = (key, patch) => {
+    const f = finals[key]
+    setOv(key, { result: f.final || 'NG', detail: f.detail, foto: f.foto, ...overrides[key], ...patch })
+  }
+  async function frameAsPhoto() {
+    setGrabErr('')
+    try { patchOv(sel, { foto: await grabFrame(videoUrl, selCell.ts + 0.2) }) } catch (e) { setGrabErr(e.message) }
+  }
 
   const markers = Object.entries(result.cells)
     .map(([k, c]) => ({ k, c, eff: finals[k].eff, final: finals[k].final }))
@@ -75,8 +88,8 @@ export default function AiResult({ job, model, video, result, threshold, setThre
       <div className="ai-grid">
         <div className="ai-left card">
           <div className="player">
-            {video.url ? (
-              <video ref={vref} src={video.url} controls playsInline />
+            {videoUrl ? (
+              <video ref={vref} src={videoUrl} controls playsInline />
             ) : (
               <div className="no-video">Rekaman tidak tersedia di browser ini.<br />Timestamp tetap ditampilkan.</div>
             )}
@@ -175,23 +188,30 @@ export default function AiResult({ job, model, video, result, threshold, setThre
                   <span className="muted small">Hasil final:</span>
                   {['OK', 'NG'].map((r) => (
                     <button key={r} className={`segbtn ${selFinal.final === r ? `on ${r.toLowerCase()}` : ''}`}
-                      onClick={() => setOv(sel, { result: r, detail: r === 'NG' ? (overrides[sel]?.detail ?? selCell.detail) : '' })}>{r}</button>
+                      onClick={() => setOv(sel, { result: r, detail: r === 'NG' ? (overrides[sel]?.detail ?? selCell.detail) : '', foto: r === 'NG' ? overrides[sel]?.foto : null })}>{r}</button>
                   ))}
                   {overrides[sel] && <button className="btn ghost sm" onClick={() => setOv(sel, null)}>Kembalikan ke saran AI</button>}
                   <SourceBadge source={selFinal.final ? selFinal.source : null} />
                 </div>
                 {selFinal.final === 'NG' && (
                   isM3(selCol) ? (
-                    <select value={selFinal.detail || ''} onChange={(e) => setOv(sel, { result: 'NG', detail: e.target.value })}>
+                    <select value={selFinal.detail || ''} onChange={(e) => patchOv(sel, { result: 'NG', detail: e.target.value })}>
                       <option value="">Pilih Temuan {colLabel(selCol)}…</option>
                       {TEMUAN_3M[selCol].map((t) => <option key={t}>{t}</option>)}
                     </select>
                   ) : (
                     <input type="text" placeholder="Detail temuan (wajib bila NG)" value={selFinal.detail || ''}
-                      onChange={(e) => setOv(sel, { result: 'NG', detail: e.target.value })} />
+                      onChange={(e) => patchOv(sel, { result: 'NG', detail: e.target.value })} />
                   )
                 )}
-                {selFinal.final === 'NG' && <div className="muted small">Bukti: potongan video {fmtTs(selCell.ts)}–{fmtTs(selCell.te)} otomatis jadi Evidence (usulan).</div>}
+                {selFinal.final === 'NG' && (
+                  <div className="row">
+                    <PhotoInput value={selFinal.foto} onChange={(foto) => patchOv(sel, { foto })} />
+                    {!selFinal.foto && videoUrl && <button className="btn ghost sm" onClick={frameAsPhoto}>🎞 Ambil frame {fmtTs(selCell.ts)} sebagai bukti</button>}
+                    {grabErr && <span className="txt-ng small">{grabErr}</span>}
+                    <span className="muted small">Potongan video {fmtTs(selCell.ts)}–{fmtTs(selCell.te)} ikut jadi Evidence.</span>
+                  </div>
+                )}
                 {!selFinal.final && <div className="warn-box">Tidak Terdeteksi: observer wajib menilai OK / NG secara manual sebelum Simpan & Rekam Actual.</div>}
               </div>
             </div>

@@ -1,4 +1,4 @@
-# SW Observation – Video AI
+# swAI – SW Observation Video AI
 
 Repo fitur baru **Video AI** untuk Digital SW Observation (AM053): observer merekam video 1 job di pos conveyor, AI memberi saran OK / NG / Tidak Terdeteksi per item check, observer mengkonfirmasi.
 

@@ -2,6 +2,7 @@ import React from 'react'
 import { SW_COLS, M3_COLS, TEMUAN_3M, OBSERVER, SCHEDULE } from './data.js'
 import { ResultChip, SourceBadge } from './AiResult.jsx'
 import { sheetStats } from './logic.js'
+import PhotoInput from './PhotoInput.jsx'
 
 /** Layar existing F-08 (Standardize Work) / F-09 (3M). Tambahan Video AI hanya badge sumber hasil. */
 export default function Checksheet({ kind, job, model, elements, sheet, setCell, onBack }) {
@@ -16,6 +17,7 @@ export default function Checksheet({ kind, job, model, elements, sheet, setCell,
       ...c,
       final: next,
       detail: next === 'NG' ? c.detail || '' : '',
+      foto: next === 'NG' ? c.foto || null : null,
       source: !fromAi || c.aiFinal === null ? 'MANUAL' : next === c.aiFinal ? 'AI' : 'AI_OVERRIDDEN',
     })
   }
@@ -76,6 +78,7 @@ export default function Checksheet({ kind, job, model, elements, sheet, setCell,
                             {TEMUAN_3M[c.key].map((t) => <option key={t}>{t}</option>)}
                           </select>
                         ))}
+                        {v.final === 'NG' && <PhotoInput small label="Foto" value={v.foto} onChange={(foto) => setCell(k, { ...v, foto })} />}
                       </td>
                     )
                   })}
