@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-const PREFIX = 'swai.v1.'
+const PREFIX = 'swai.v3.'
 
 /** State yang otomatis disimpan di localStorage (data tetap ada setelah refresh). */
 export function usePersisted(key, initial) {

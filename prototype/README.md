@@ -1,58 +1,67 @@
 # Prototipe Video AI – SW Observation (tablet)
 
-Prototipe web untuk mencoba alur fitur Video AI. **Analisa AI masih mock (data dummy)**, tidak ada model AI sungguhan.
+Prototipe web alur fitur Video AI, **mengikuti desain Figma "SW Observation · Usulan Design Video AI"** (layar A0–A11, B1–B2, C1–C3).
+**Analisa AI masih mock (data dummy)**, belum ada model AI sungguhan.
 
-## Cara menjalankan (Windows, copy-paste)
+Coba langsung: https://adnanmahfuzhon.github.io/swAI/
+
+## Cara menjalankan di komputer (Windows, copy-paste)
 1. Install Node.js LTS dari https://nodejs.org (sekali saja).
 2. Buka Command Prompt, lalu:
    ```
    cd %USERPROFILE%\dev
-   git clone https://github.com/adnanmahfuzhon/sw-observation-video-ai.git
-   cd sw-observation-video-ai
+   git clone https://github.com/adnanmahfuzhon/swAI.git
+   cd swAI
    git checkout feature/video-ai
    cd prototype
    npm install
    npm run dev
    ```
-3. Buka alamat yang muncul (mis. `http://localhost:5173`) di Chrome. Untuk tablet di jaringan yang sama, buka alamat `Network:`.
-   Catatan: kamera tablet hanya bisa dibuka lewat `https` atau `localhost`; bila tidak bisa, prototipe otomatis memakai **simulasi kamera**.
+3. Buka alamat yang muncul (mis. `http://localhost:5173`) di Chrome. Kamera tablet hanya bisa dibuka lewat `https` atau `localhost`; bila tidak bisa, prototipe otomatis memakai **simulasi kamera**.
 
 `npm run build:single` menghasilkan satu file `dist-single/index.html` yang bisa dibuka langsung.
 
-## Alur yang bisa dicoba (semua tombol berfungsi)
-1. **Main Schedule**: daftar job Tanggal Berjalan (status Plan / Actual) → **Lakukan SWO**.
-2. **Detail SW Observasi** (F-06): pilih model, buka checksheet SW / 3M, **Input Waktu Siklus (5X)** (stopwatch Start/Stop per siklus atau ketik detik; rata-rata, fluktuasi, efisiensi, OVER otomatis), **Evidence Video** (Pilih file video / Kamera).
-3. **Rekam Video AI** (BARU): kamera tablet + overlay area kerja job (kotak pos conveyor, unit, zona operator, arah conveyor, gambar referensi samar), indikator area terdeteksi, progress 1 cycle vs Takt Time. Bisa juga **Pilih file video** (MP4/MOV/WebM, maks 100 MB – VA-04). Bila kamera tidak tersedia, otomatis **simulasi kamera**.
-4. **Analisa AI berjalan** (mock ±4 detik), lalu **Hasil Analisa Video AI**: per elemen kerja × kolom (Urutan Kerja, FS, Key Point mata/tangan/kaki, Muri, Mura, Muda) → OK / NG / Tidak Terdeteksi + confidence + timestamp (klik untuk loncat ke video). Ambang confidence bisa digeser (VA-02, default 70%).
-5. **Override** observer per sel (OK / NG / kembalikan ke saran AI). NG wajib detail (SW: teks, 3M: pilihan temuan) dan bisa diberi **bukti foto** (upload atau **ambil frame video** di timestamp temuan).
-6. **Terapkan ke Checksheet** → hasil masuk Detail SW & checksheet F-08/F-09 dengan badge sumber `AI` / `Override` / `Manual` (VA-01). Sel Tidak Terdeteksi ditandai "nilai manual".
-7. **Simpan & Rekam Actual**: ditolak bila masih ada sel Tidak Terdeteksi (VA-02) atau NG tanpa detail (BR-05). Bila lolos: status jadwal → Actual, temuan NG + Over Cycle masuk **Summary Temuan** (BR-07) dengan sumber, foto dan potongan video.
-8. **Summary Temuan**: filter Open / Close, isi Countermeasure, Due Date, Bukti Improvement, Feedback SH/DpH; **Close** hanya bila countermeasure & bukti ada; bisa dibuka lagi.
-9. **Anotasi Video AI** (BARU): upload / pilih rekaman, tandai Mulai–Selesai tiap elemen kerja (tombol atau bagi rata otomatis) dan label OK/NG per item check, simpan Draft/Final. Minimal 3 anotasi Final → **Latih Model** per job. Video AI memakai model ini (segmen elemen dari template anotasi, confidence lebih tinggi). Hasil yang dikonfirmasi observer otomatis jadi anotasi *Feedback observer*.
-10. **Master Area Kerja Job** (BARU, D-3): pos, arah conveyor, sisi operator, kotak area, catatan posisi kamera, gambar referensi.
-11. Semua data (termasuk video, di IndexedDB) **tersimpan di browser** dan tetap ada setelah refresh. Tombol **Reset data** di kanan atas mengosongkan semuanya.
+## Alur yang bisa dicoba
+| Layar Figma | Di prototipe |
+|---|---|
+| A10 Jadwal | Kalender bulan berjalan (Plan / Actual / Overdue, ikon AI kecil untuk Actual dari Video AI). Klik sel kosong = tambah Plan. Baris **Sign TL → GL → SH** bisa diklik berurutan (BR-08). |
+| A9 Detail SWO | Klik Plan/Actual. Pilih model, klik tombol kategori **STANDARIZE WORK** / **3M** untuk mengisi check sheet, Safety OK/NG langsung, **Stopwatch** untuk waktu siklus. **Simpan & Rekam Actual** → status Actual + temuan ke Rangkuman. |
+| A0 / A7 SWO Check Sheet | Tabel Point Check per elemen (Urutan Kerja / FS / Key Point, Body No., Hasil, Bukti Foto). Panel evidence: **Rekam dengan Video AI** (muncul hanya bila job punya posisi kamera Active + model AI aktif), Pilih file video, Kamera. Setelah analisa: video + timeline elemen per siklus, Hasil terisi usulan AI (chip "AI OK 94%" / "cek manual"), observer tetap memilih OK/NG final, bukti foto NG bisa **Dari video**. |
+| A1–A2 Cek Posisi Kamera | Pilih posisi referensi, kecocokan % vs batas 85%, 5 syarat (QR, zona pos, body & operator, tegak, cahaya). Rekam terkunci sampai semua syarat lolos. Simulasi: pakai tombol panah untuk meluruskan kamera. |
+| A3 Rekam | REC timer, Cahaya/Stabil, Siklus n dari 5, tombol **Mulai Siklus Baru** saat mobil berikutnya, **Stop Rekam**. Simulasi bisa dipercepat 10×. |
+| A4 Ringkasan | Putar ulang, penanda siklus C1–C5 (merah bila > takt), cek kualitas, waktu siklus, Rekam Ulang / Upload & Lanjut. |
+| A5–A6 Upload & Proses | Langkah proses + progres. Centang "Simulasikan koneksi putus" untuk layar gagal → **Upload Nanti** (antrian, tampil di Jadwal) / Coba Lagi. |
+| A8 Stopwatch 5X | Terisi otomatis dari penanda siklus video (chip "video"), bisa ukur ulang / ubah; rata-rata, fluktuasi, efisiensi, OVER. |
+| A11 Rangkuman Temuan SWO | Filter tanggal & status, Member Voice / Countermeasure + Save, Due date, Open/Close, **Evidence → Lihat**: klip video elemen diputar berulang + Video lengkap + frame bukti. |
+| B1 Anotasi Video | Pilih video (contoh / hasil observasi / upload). Pakai Potongan Otomatis, Tandai Awal/Akhir, Kotak Area, label OK/NG per item + alasan NG, bandingkan dengan usulan AI, Kirim untuk Review. |
+| B2 Review & Validasi Label | Statistik dataset, filter, Valid / Ubah / Tolak, Validasi Terpilih. **Latih ulang** model per job → versi model naik dan dipakai Rekam Video AI berikutnya. |
+| C1–C3 Master Posisi Kamera | Daftar posisi, Tambah/Edit 4 langkah (info & zona, cetak QR & stiker, foto referensi + tandai zona, uji kamera & aktifkan), Ambil Foto Referensi dari tablet, nonaktifkan (posisi yang sudah dipakai tidak bisa dihapus). |
+
+Konfirmasi observer atas usulan AI otomatis jadi data latih: yang sama dengan AI langsung jadi label valid, yang berbeda masuk antrian Review (usulan, AN-04).
+Semua data (termasuk video di IndexedDB) tersimpan di browser. **Keluar Aplikasi** / ikon info = reset ke data contoh.
 
 ## Batasan / asumsi (usulan)
-- **Analisa AI masih dummy** (`mockAnalyze` di `src/data.js`): hasil acak tapi tetap per job/model/percobaan, belum membaca isi video. Tempat menyambungkan model AI sungguhan: ganti `mockAnalyze` dengan panggilan API (lihat Open Issue no. 1 di FEATURE_Video-AI.md).
-- Layar existing (Main Schedule, Detail SW, Checksheet, Stopwatch 5X, Summary) disusun dari FSD v0.1, **belum dari screenshot layar DEV**. Bagian baru ditandai badge ungu **BARU**.
-- Tidak ada backend/login; data hanya di browser yang dipakai.
+- Analisa AI dummy (`analyze` di `src/ai.js`), kecocokan posisi kamera memakai perbandingan gambar sederhana (`src/sim.js`), bukan deteksi QR/objek sungguhan.
+- Layar existing DEV (Jadwal, Detail SWO, Check Sheet, Rangkuman, Poin Prioritas) dibuat ulang dari desain Figma, bukan kode DEV.
+- Tidak ada backend/login; menu **Training AI** di header adalah usulan akses ke B1/B2/C1.
 
 ## Struktur kode
 | File | Isi |
 |---|---|
-| `src/App.jsx` | Navigasi, alur Video AI, validasi Simpan & Rekam Actual |
-| `src/MainSchedule.jsx` | Main Schedule (Plan / Actual) |
-| `src/DetailSW.jsx` | Detail SW Observasi + blok Video AI |
-| `src/Stopwatch.jsx` | Stopwatch 5X (F-07) |
-| `src/Summary.jsx` | Summary Temuan & tindak lanjut |
-| `src/Annotation.jsx` | Anotasi Video AI (editor segmen & label) + Latih Model |
-| `src/PhotoInput.jsx` | Upload bukti foto (kompres otomatis) |
-| `src/store.js` | Simpan data (localStorage) & video (IndexedDB), ambil frame video |
-| `src/CameraModal.jsx` | Kamera / simulasi, rekam, pilih file |
-| `src/Overlay.jsx` | Overlay panduan area kerja job |
-| `src/Analysis.jsx` | Status analisa (mock) |
-| `src/AiResult.jsx` | Hasil AI, confidence, timestamp, override |
-| `src/Checksheet.jsx` | Checksheet F-08 / F-09 + badge sumber |
-| `src/MasterArea.jsx` | Master Area Kerja Job |
-| `src/data.js` | Data dummy & mock AI |
-| `src/logic.js` | Aturan VA-01, VA-02, turunan hasil item |
+| `src/App.jsx` | Navigasi & state (tersimpan di localStorage) |
+| `src/Jadwal.jsx` | A10 Jadwal + A9 Detail SWO |
+| `src/CheckSheet.jsx` | A0/A7 SWO Check Sheet (SW & 3M) |
+| `src/Evidence.jsx` | Panel video + timeline elemen, ambil frame bukti |
+| `src/Stopwatch.jsx` | A8 Stopwatch 5X |
+| `src/VideoFlow.jsx` | A1–A6 Cek Posisi, Rekam, Ringkasan, Upload |
+| `src/Rangkuman.jsx` | A11 Rangkuman Temuan SWO |
+| `src/Anotasi.jsx` | B1 Anotasi Video |
+| `src/Review.jsx` | B2 Review & Validasi Label + latih ulang model |
+| `src/PosisiKamera.jsx` | C1–C3 Master Posisi Kamera |
+| `src/Prioritas.jsx` | Poin Prioritas (DEV, contoh) |
+| `src/cam.jsx` | Kamera tablet / simulasi, perekam, pemutar video |
+| `src/ai.js` | Mock analisa AI, siklus, statistik stopwatch, template latih |
+| `src/obs.js` | Validasi check sheet, temuan, umpan balik data latih |
+| `src/sim.js` | Adegan simulasi & perbandingan gambar |
+| `src/data.js` | Data contoh |
+| `src/ui.jsx`, `src/store.js`, `src/PhotoInput.jsx` | Komponen UI, penyimpanan, upload foto |
