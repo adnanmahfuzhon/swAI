@@ -10,7 +10,8 @@ import { videoDb, useVideoUrl, uid } from './store.js'
 const NEED = 5 // siklus minimal (usulan, mengikuti Stopwatch 5X)
 
 /** Alur Rekam Video AI: A1–A2 Cek Posisi → A3 Rekam → A4 Ringkasan → A5 Upload & Proses / A6 Gagal → check sheet */
-export default function VideoFlow({ route, go, notify, obs, updObs, positions, setPositions, aiModels, queue, setQueue }) {
+export default function VideoFlow({ route, go, notify, obs, updObs, positions, setPositions, aiModels, queue, setQueue, setAnnotations }) {
+  const forAnn = route.purpose === 'anotasi'
   const { jobId, day } = route
   const key = obsKey(jobId, day)
   const job = jobById(jobId)
@@ -21,10 +22,10 @@ export default function VideoFlow({ route, go, notify, obs, updObs, positions, s
   const pos = positions.find((p) => p.id === posId) || posList[0]
   const [step, setStep] = useState(resumeItem ? 'upload' : 'cek')
   const [rec, setRec] = useState(resumeItem || null) // hasil rekam {video, cycles, quality}
-  const chip = `${job.pos} · ${job.name} · ${o.model || '-'} · Shift ${SHIFT}`
+  const chip = `${job.pos} · ${job.name} · ${(forAnn ? route.model : o.model) || '-'} · Shift ${SHIFT}`
   const stepNo = { cek: 1, rekam: 2, ringkasan: 3, upload: 3, gagal: 3 }[step]
   const title = { cek: 'Cek Posisi Kamera', rekam: 'Rekam Observasi', ringkasan: 'Ringkasan Rekaman', upload: 'Upload & Proses', gagal: 'Upload Gagal' }[step]
-  const back = () => go('checksheet', { jobId, day, key, part: 'sw' })
+  const back = () => (forAnn ? go('anotasi') : go('checksheet', { jobId, day, key, part: 'sw' }))
 
   if (!pos && !resumeItem) {
     return <main className="page"><div className="card">Job ini belum punya posisi kamera Active. <button className="link" onClick={back}>Kembali</button></div></main>
@@ -32,14 +33,22 @@ export default function VideoFlow({ route, go, notify, obs, updObs, positions, s
 
   return (
     <main className="page vf">
-      <PageBar crumbs={['SW Schedule', 'Observasi Video AI', title]} title={title} chip={chip} right={<Stepper step={stepNo} />} />
+      <PageBar crumbs={forAnn ? ['Training AI', 'Anotasi Video', 'Rekam untuk anotasi'] : ['SW Schedule', 'Observasi Video AI', title]} title={title} chip={chip} right={<Stepper step={stepNo} />} />
       {(step === 'cek' || step === 'rekam') && (
         <Capture step={step} setStep={setStep} pos={pos} posList={posList} setPosId={setPosId} job={job} setPositions={setPositions}
-          onCancel={back} notify={notify}
+          onCancel={back} notify={notify} forAnn={forAnn}
           onDone={(r) => { setRec({ ...r, posId: pos.id }); setStep('ringkasan') }} />
       )}
       {step === 'ringkasan' && rec && (
-        <Ringkasan rec={rec} job={job} onRedo={() => { setRec(null); setStep('cek') }} onUpload={() => setStep('upload')} />
+        <Ringkasan rec={rec} job={job} forAnn={forAnn} onRedo={() => { setRec(null); setStep('cek') }} onUpload={() => {
+          if (!forAnn) return setStep('upload')
+          const id = uid()
+          const cycles = rec.cycles.map((c) => ({ c: c.c, start: c.start, end: c.end, model: route.model }))
+          setAnnotations((x) => [{ id, jobId, model: route.model, posId: rec.posId, cats: route.cats, video: rec.video, cycles: cycles.length ? cycles : [{ c: 1, start: 0, end: rec.video.dur, model: route.model }], segs: {}, status: 'Draft', annotator: 'Kristanto (GL)', day: 19, code: `ANT-${jobId}-${id.slice(0, 4).toUpperCase()}`, createdAt: new Date().toISOString() }, ...x])
+          setPositions((ps) => ps.map((p) => (p.id === rec.posId ? { ...p, used: (p.used || 0) + 1 } : p)))
+          notify('Video tersimpan · lanjut anotasi urutan kerja')
+          go('anotasi', { annId: id })
+        }} />
       )}
       {(step === 'upload' || step === 'gagal') && rec && (
         <Upload rec={rec} job={job} model={o.model} aiModel={aiModels[jobId]} failed={step === 'gagal'} setStep={setStep} go={go} onOpen={back}
@@ -64,7 +73,8 @@ export default function VideoFlow({ route, go, notify, obs, updObs, positions, s
 }
 
 // ---------------- A1–A3: kamera + cek posisi + rekam ----------------
-function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onCancel, onDone, notify }) {
+function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onCancel, onDone, notify, forAnn }) {
+  const need = forAnn ? 1 : NEED
   const camRef = useRef(null)
   const [mode, setMode] = useState('init')
   const [off, setOff] = useState({ dx: 70, dy: 24, rot: 5 })
@@ -136,7 +146,7 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
   async function stop() {
     const end = Math.round(t * 10) / 10
     const done = marks.length
-    if (done < NEED && !window.confirm(`Baru ${done} siklus lengkap (minimal ${NEED}). Tetap hentikan? Stopwatch harus dilengkapi manual.`)) return
+    if (!forAnn && done < NEED && !window.confirm(`Baru ${done} siklus lengkap (minimal ${NEED}). Tetap hentikan? Stopwatch harus dilengkapi manual.`)) return
     const blob = await recorder.stop()
     let video
     if (mode === 'camera' && blob) {
@@ -145,13 +155,14 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
       video = { videoId: id, dur: end, source: 'Kamera tablet', sizeMb: Math.round((blob.size / 1e6) * 10) / 10 }
     } else video = { sim: { variant: pos.ref?.variant || 0, duration: end }, dur: end, source: 'Simulasi', sizeMb: Math.round(end * 0.35 * 10) / 10 }
     const starts = [0, ...marks].slice(0, Math.max(1, marks.length))
-    const cycles = cyclesFromMarkers(starts, marks.length ? marks[marks.length - 1] : end).filter((c) => c.sec > 0)
+    let cycles = cyclesFromMarkers(starts, marks.length ? marks[marks.length - 1] : end).filter((c) => c.sec > 0)
+    if (forAnn && !cycles.length) cycles = [{ c: 1, start: 0, end, sec: end }]
     const h = hist.current.length ? hist.current : [{ match: m.match, light: m.light }]
     const quality = {
       avgMatch: Math.round(h.reduce((a, b) => a + b.match, 0) / h.length),
       minMatch: Math.min(...h.map((x) => x.match)),
       lightOk: h.every((x) => x.light > 60 && x.light < 235),
-      cyclesOk: cycles.length >= NEED,
+      cyclesOk: cycles.length >= (forAnn ? 1 : NEED),
       minRequired: pos.minMatch,
     }
     onDone({ video, cycles, quality })
@@ -242,18 +253,19 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
           </>
         ) : (
           <>
-            <div className="row between"><b className="h3">Siklus {Math.min(curCycle, NEED)} dari {NEED}</b>
-              <span className="dots">{Array.from({ length: NEED }, (_, i) => <i key={i} className={i < marks.length ? 'done' : i === marks.length ? 'cur' : ''} />)}</span></div>
-            {marks.length < NEED ? (
+            <div className="row between"><b className="h3">Siklus {Math.min(curCycle, need)} dari {need}</b>
+              <span className="dots">{Array.from({ length: need }, (_, i) => <i key={i} className={i < marks.length ? 'done' : i === marks.length ? 'cur' : ''} />)}</span></div>
+            {forAnn && <div className="muted small">Rekam 1 siklus (1 unit) dari elemen pertama sampai terakhir, lalu Stop. Siklus berikutnya boleh ditambah bila perlu.</div>}
+            {marks.length < need ? (
               <div className="cur-cycle">
                 <span className="lbl-caps blue">Siklus berjalan · C{curCycle}</span>
                 <div className={`big-time ${curSec > TAKT ? 'txt-ng' : ''}`}>{fmt(curSec)}</div>
                 <div className="small">Takt {TAKT} dtk · tap <b>Mulai Siklus Baru</b> saat operator mulai mobil berikutnya{mode === 'sim' && sc > 1 ? ` · waktu demo ${sc}×` : ''}</div>
               </div>
-            ) : <div className="banner ok"><Icon name="check" size={14} /> {NEED} siklus lengkap – tekan Stop Rekam.</div>}
+            ) : <div className="banner ok"><Icon name="check" size={14} /> {need} siklus lengkap – tekan Stop Rekam.</div>}
             <b className="small mt">Waktu siklus</b>
             <ol className="cyc-list">
-              {Array.from({ length: NEED }, (_, i) => {
+              {Array.from({ length: need }, (_, i) => {
                 const s = i < marks.length ? marks[i] - (i ? marks[i - 1] : 0) : null
                 return (
                   <li key={i} className={i < marks.length ? 'done' : i === marks.length ? 'cur' : ''}>
@@ -265,7 +277,7 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
             </ol>
             <div className="muted small"><Icon name="info" size={13} /> Elemen dipotong otomatis setelah upload</div>
             <span className="grow" />
-            <button className="btn primary big block" disabled={marks.length >= NEED} onClick={lap}>Mulai Siklus Baru</button>
+            <button className="btn primary big block" disabled={marks.length >= need} onClick={lap}>{forAnn ? 'Tandai Akhir Siklus' : 'Mulai Siklus Baru'}</button>
             <button className="btn danger big block" onClick={stop}><Icon name="stop" size={14} /> Stop Rekam</button>
           </>
         )}
@@ -275,7 +287,7 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
 }
 
 // ---------------- A4: Ringkasan ----------------
-function Ringkasan({ rec, job, onRedo, onUpload }) {
+function Ringkasan({ rec, job, onRedo, onUpload, forAnn }) {
   const url = useVideoUrl(rec.video.videoId)
   const pRef = useRef(null)
   const secs = rec.cycles.map((c) => c.sec)
@@ -283,7 +295,7 @@ function Ringkasan({ rec, job, onRedo, onUpload }) {
   const q = rec.quality
   const total = rec.video.dur || 1
   const checks = [
-    { ok: q.cyclesOk, label: `Durasi ${fmt(total)} · ${rec.cycles.length} siklus lengkap`, warn: `Hanya ${rec.cycles.length} siklus (minimal ${NEED}) – stopwatch dilengkapi manual` },
+    { ok: q.cyclesOk, label: `Durasi ${fmt(total)} · ${rec.cycles.length} siklus lengkap`, warn: `Hanya ${rec.cycles.length} siklus (minimal ${forAnn ? 1 : NEED})` },
     { ok: q.avgMatch >= q.minRequired, label: `Posisi kamera rata-rata cocok ${q.avgMatch}%`, warn: `Posisi rata-rata hanya ${q.avgMatch}% (min ${q.minRequired}%) – analisa AI kurang yakin` },
     { ok: q.minMatch >= q.minRequired - 15, label: 'Kamera stabil selama rekam', warn: `Kamera sempat bergeser (terendah ${q.minMatch}%)` },
     { ok: q.lightOk, label: 'Cahaya cukup', warn: 'Cahaya sempat kurang' },
@@ -315,7 +327,7 @@ function Ringkasan({ rec, job, onRedo, onUpload }) {
         <div className="muted small">Ukuran ±{rec.video.sizeMb} MB · {rec.video.source}</div>
         <span className="grow" />
         <button className="btn ghost block" onClick={onRedo}><Icon name="refresh" size={14} /> Rekam Ulang</button>
-        <button className="btn primary big block" disabled={!rec.cycles.length} onClick={onUpload}><Icon name="upload" size={15} /> Upload &amp; Lanjut</button>
+        <button className="btn primary big block" disabled={!rec.cycles.length} onClick={onUpload}>{forAnn ? <><Icon name="next" size={15} /> Lanjut Anotasi</> : <><Icon name="upload" size={15} /> Upload &amp; Lanjut</>}</button>
       </aside>
     </div>
   )

@@ -63,7 +63,7 @@ export default function Review({ review, setReview, dataset, setDataset, aiModel
       const tpl = buildTemplate(anns) || cur?.template || null
       const ver = cur ? cur.version.replace(/v(\d+)$/, (_, d) => `v${Number(d) + 1}`) : `swo-${jobById(jobId).name.toLowerCase().replace(/[^a-z]+/g, '-')}-v1`
       const acc = Math.min(0.97, (cur?.acc || 0.74) + Math.min(0.03, n * 0.002))
-      setAiModels((m) => ({ ...m, [jobId]: { version: ver, acc: Math.round(acc * 100) / 100, nLabels: (cur?.nLabels || 0) + n, trainedAt: `${dateStr(TODAY)}T${new Date().toTimeString().slice(0, 8)}`, template: tpl } }))
+      setAiModels((m) => ({ ...m, [jobId]: { version: ver, acc: Math.round(acc * 100) / 100, nLabels: (cur?.nLabels || 0) + n, cats: [...new Set([...(cur?.cats || (cur ? ['uk', 'fs', 'kp'] : [])), ...review.filter((r) => r.jobId === jobId && r.status === 'Valid').map((r) => r.col)])], trainedAt: `${dateStr(TODAY)}T${new Date().toTimeString().slice(0, 8)}`, template: tpl } }))
       setReview((rs) => rs.map((r) => (r.jobId === jobId && r.status === 'Valid' ? { ...r, trained: true } : r)))
       setTraining(null)
       notify(`Model ${ver} aktif · akurasi ${Math.round(acc * 100)}% · dipakai di Rekam Video AI berikutnya`)
@@ -107,7 +107,7 @@ export default function Review({ review, setReview, dataset, setDataset, aiModel
                   <td><b>{j.name} · {r.elNo} {el?.el}</b>{r.note && <div className="muted xs">{r.note}</div>}<div className="muted xs">{r.source || 'Anotasi'}{r.cycle ? ` · C${r.cycle}` : ''}</div></td>
                   <td>{colName(r.col)}</td>
                   <td><span className={`rtag ${lab === 'NG' ? 'ng' : 'ok'}`}>{lab}</span>{diff && <span className="neq"> ≠ AI</span>}</td>
-                  <td><span className={`aichip ${r.ai === 'NG' ? 'ng' : r.ai === 'OK' ? 'ok' : 'manual'} out`}>AI · {r.ai}{r.ai !== 'cek manual' ? ` ${Math.round(r.aiConf * 100)}%` : ''}</span></td>
+                  <td><span className={`aichip ${r.ai === 'NG' ? 'ng' : r.ai === 'OK' ? 'ok' : 'manual'} out`}>AI · {r.ai}{['OK', 'NG'].includes(r.ai) ? ` ${Math.round(r.aiConf * 100)}%` : ''}</span></td>
                   <td>{r.annotator}</td>
                   <td>
                     {status === 'Menunggu' ? (

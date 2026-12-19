@@ -1,4 +1,4 @@
-import { elementsOf, AI_COLS, MIN_CONF, TAKT } from './data.js'
+import { elementsOf, AI_COLS, MIN_CONF, TAKT, aiCats } from './data.js'
 
 // RNG deterministik supaya hasil dummy bisa diulang
 function rng(seed) {
@@ -58,7 +58,7 @@ export function analyze({ jobId, model, cycles, aiModel, seed }) {
   const cells = {}
   let ng = 1 + Math.floor(r() * 2)
   els.forEach((e) => {
-    for (const col of AI_COLS) {
+    for (const col of AI_COLS.filter((c) => aiCats(aiModel).includes(c))) {
       const roll = r()
       let ai = 'OK'
       let conf = 0.86 + r() * 0.12

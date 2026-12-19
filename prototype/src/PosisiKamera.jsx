@@ -220,7 +220,7 @@ export function PosisiForm({ route, positions, setPositions, go, notify }) {
 }
 
 /** C3 – Ambil Foto Referensi dari tablet */
-function FotoModal({ pos, job, onClose, onUse }) {
+export function FotoModal({ pos, job, onClose, onUse }) {
   const cam = useRef(null)
   const [shots, setShots] = useState([])
   const [pick, setPick] = useState(0)

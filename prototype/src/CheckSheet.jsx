@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Icon, AiChip, SaveWarn } from './ui.jsx'
 import PhotoInput from './PhotoInput.jsx'
 import { VideoPanel, frameAt } from './Evidence.jsx'
-import { JOBS, OBSERVER, SHIFT, ORG, SW_COLS, M3_COLS, TEMUAN_3M, MONTH, YEAR, elementsOf, jobById } from './data.js'
+import { JOBS, OBSERVER, SHIFT, ORG, SW_COLS, M3_COLS, TEMUAN_3M, MONTH, YEAR, elementsOf, jobById, aiCats } from './data.js'
 import { obsKey, emptyObs, validatePart } from './obs.js'
 import { videoDb, useVideoUrl, uid } from './store.js'
 
@@ -13,7 +13,7 @@ const LEFT = [
 const LEFT_X = LEFT.reduce((a, c, i) => [...a, i ? a[i - 1] + LEFT[i - 1].w : 0], [])
 
 /** SWO Check Sheet (DEV) + panel evidence Video AI (A0 → A7). part: 'sw' | 'm3' */
-export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, queue }) {
+export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, queue, aiModels }) {
   const { jobId, day, part = 'sw', readOnly } = route
   const key = obsKey(jobId, day)
   const job = jobById(jobId)
@@ -186,7 +186,7 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
                 <th colSpan={cols.length * 3} className="pc-top">POINT CHECK {part === 'sw' ? 'OBSERVASI' : '3M (MURI MURA MUDA)'}</th>
               </tr>
               <tr>{cols.map((c) => (
-                <th key={c.key} colSpan={3} className="grp">{c.short}
+                <th key={c.key} colSpan={3} className="grp">{c.short}{part === 'sw' && o.ai && !aiCats(aiModels[jobId]).includes(c.key) && <span className="ai-none blk-sm">AI belum bisa dipakai – belum ada pembelajaran</span>}
                   <span className="body-no">Body No. <input placeholder="No. Body" disabled={readOnly} value={o[part].body?.[c.key] || ''} onChange={(e) => set((x) => ({ ...x, [part]: { ...x[part], body: { ...x[part].body, [c.key]: e.target.value } } }))} /></span>
                 </th>))}</tr>
               <tr>{cols.map((c) => (

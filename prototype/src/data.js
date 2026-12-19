@@ -114,8 +114,8 @@ export const SEED_POSITIONS = [
 
 // Model AI per job (hasil latih dari label valid)
 export const SEED_MODELS = {
-  J09: { version: 'swo-seatbelt-v3', acc: 0.88, nLabels: 640, trainedAt: `${dateStr(18)}T16:20:00` },
-  J02: { version: 'swo-bumper-v1', acc: 0.82, nLabels: 210, trainedAt: `${dateStr(15)}T10:05:00` },
+  J09: { version: 'swo-seatbelt-v3', acc: 0.88, nLabels: 640, cats: ['uk', 'fs', 'kp'], trainedAt: `${dateStr(18)}T16:20:00` },
+  J02: { version: 'swo-bumper-v1', acc: 0.82, nLabels: 210, cats: ['uk', 'fs'], trainedAt: `${dateStr(15)}T10:05:00` },
 }
 
 export const SEED_DATASET = { valid: 1240, rejected: 12, acc: 0.88 }
@@ -132,3 +132,7 @@ export const SEED_REVIEW = [
 export const SEED_FINDINGS = [
   { id: 'F0', day: 14, jobId: 'J02', model: 'Veloz', item: 'Key Point', col: 'kp', elNo: 4, detail: 'Baut bumper titik 2 belum kencang penuh', source: 'MANUAL', status: 'Close', memberVoice: 'Kunci torsi sering slip', countermeasure: 'Retorque & briefing operator', due: '2026-12-16', bukti: null, feedback: '' },
 ]
+
+export const CAT_NAME = { uk: 'Urutan Kerja', fs: 'Fundamental Skill', kp: 'Key Point' }
+/** Kategori yang sudah dipelajari AI untuk job ini (model aktif). */
+export const aiCats = (m) => (m ? m.cats || ['uk', 'fs', 'kp'] : [])
