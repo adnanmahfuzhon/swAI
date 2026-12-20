@@ -198,7 +198,7 @@ function DetailSWO({ jobId, day, onClose, obs, updObs, schedule, setSchedule, go
           <div className="row between wrap gap model-row">
             <div className="row gap-s"><span className="lbl-caps"><Icon name="layers" size={13} /> Model kendaraan:</span><span className="chip-grey">{o.model || 'Belum Dipilih'}</span></div>
             <div className="seg">
-              {MODELS.slice(0, 4).map((m) => <button key={m} disabled={isActual || o.sw.saved} className={o.model === m ? 'on' : ''} onClick={() => set((x) => ({ ...x, model: m }))}>{m}</button>)}
+              {MODELS.map((m) => <button key={m} disabled={isActual || o.sw.saved} className={o.model === m ? 'on' : ''} onClick={() => set((x) => ({ ...x, model: m }))}>{m}</button>)}
             </div>
           </div>
         </div>

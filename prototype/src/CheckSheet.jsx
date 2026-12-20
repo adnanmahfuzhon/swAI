@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Icon, AiChip, SaveWarn } from './ui.jsx'
 import PhotoInput from './PhotoInput.jsx'
 import { VideoPanel, frameAt } from './Evidence.jsx'
-import { JOBS, OBSERVER, SHIFT, ORG, SW_COLS, M3_COLS, TEMUAN_3M, MONTH, YEAR, elementsOf, jobById, aiCats } from './data.js'
+import { JOBS, MODELS, OBSERVER, SHIFT, ORG, SW_COLS, M3_COLS, TEMUAN_3M, MONTH, YEAR, elementsOf, jobById, aiCats } from './data.js'
 import { obsKey, emptyObs, validatePart } from './obs.js'
 import { videoDb, useVideoUrl, uid } from './store.js'
 
@@ -13,7 +13,7 @@ const LEFT = [
 const LEFT_X = LEFT.reduce((a, c, i) => [...a, i ? a[i - 1] + LEFT[i - 1].w : 0], [])
 
 /** SWO Check Sheet (DEV) + panel evidence Video AI (A0 → A7). part: 'sw' | 'm3' */
-export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, queue, aiModels }) {
+export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, queue, aiModels, annotations = [], review = [] }) {
   const { jobId, day, part = 'sw', readOnly } = route
   const key = obsKey(jobId, day)
   const job = jobById(jobId)
@@ -106,7 +106,7 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
           <label className="fld">Job / Pos<input disabled value={`${job.name} · ${job.pos}`} /></label>
           <label className="fld">Pilih model kendaraan
             <select value={o.model} disabled={readOnly || !!o.video} onChange={(e) => set((x) => ({ ...x, model: e.target.value }))}>
-              <option value="">Pilih model</option>{['Veloz', 'Yaris', 'Avanza', 'New Yaris'].map((m) => <option key={m}>{m}</option>)}
+              <option value="">Pilih model</option>{MODELS.map((m) => <option key={m}>{m}</option>)}
             </select></label>
           <label className="fld">Observee<input disabled value={job.observee} /></label>
           <label className="fld">Observer<input disabled value={OBSERVER.name} /></label>
@@ -143,7 +143,7 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
                   <div className="ok-note"><Icon name="check" size={12} stroke={3} /> Posisi kamera tersedia · model AI aktif ({ready.model.version})</div>
                 </>
               ) : (
-                <div className="muted xs mt-s">Video AI belum tersedia untuk job ini: {ready.pos.length ? '' : 'belum ada posisi kamera Active'}{!ready.pos.length && !ready.model ? ' & ' : ''}{ready.model ? '' : 'model AI belum dilatih'} (Training AI).</div>
+                <AiSteps ready={ready} jobId={jobId} annotations={annotations} review={review} go={go} />
               ))}
               {!readOnly && (
                 <div className="row gap-s mt-s">
@@ -248,5 +248,35 @@ export default function CheckSheet({ route, obs, updObs, go, notify, aiReady, qu
       </footer>
       {warn && <SaveWarn items={warn} onCancel={() => setWarn(null)} onSave={() => { setWarn(null); doSave() }} />}
     </main>
+  )
+}
+
+/** Kenapa Video AI belum bisa dipakai + langkah berikutnya (posisi kamera → anotasi → review & latih). */
+function AiSteps({ ready, jobId, annotations, review, go }) {
+  const anns = annotations.filter((a) => a.jobId === jobId)
+  const sent = anns.filter((a) => a.status !== 'Draft')
+  const draft = anns.length - sent.length
+  const waiting = review.filter((r) => r.jobId === jobId && r.status === 'Menunggu').length
+  const valid = review.filter((r) => r.jobId === jobId && r.status === 'Valid' && !r.trained).length
+  const steps = [
+    { done: ready.pos.length > 0, title: 'Master posisi kamera', info: ready.pos.length ? `${ready.pos.length} posisi Active` : 'Belum ada posisi Active', btn: 'Atur posisi', to: () => go('posisi') },
+    { done: sent.length > 0 || !!ready.model, title: 'Anotasi urutan kerja', info: sent.length ? `${sent.length} anotasi terkirim` : draft ? `${draft} anotasi masih draft, belum dikirim` : 'Belum ada anotasi', btn: draft ? 'Lanjutkan anotasi' : 'Buat anotasi', to: () => go('anotasi') },
+    { done: !!ready.model, title: 'Review & latih model AI', info: ready.model ? `Model ${ready.model.version} aktif` : waiting ? `${waiting} label menunggu review` : valid ? `${valid} label valid, tinggal Latih` : 'Belum ada label untuk dilatih', btn: valid && !waiting ? 'Latih model' : 'Buka Review', to: () => go('review') },
+  ]
+  const next = steps.findIndex((x) => !x.done)
+  return (
+    <div className="ai-steps mt-s">
+      <div className="ai-steps-h"><Icon name="sparkle" size={14} /> Video AI belum bisa dipakai untuk job ini</div>
+      <ol>
+        {steps.map((x, i) => (
+          <li key={x.title} className={x.done ? 'done' : i === next ? 'now' : ''}>
+            <span className="dot">{x.done ? <Icon name="check" size={11} stroke={3} /> : i + 1}</span>
+            <div className="grow"><b>{x.title}</b><small>{x.info}</small></div>
+            {i === next && <button className="btn sm outline" onClick={x.to}>{x.btn}</button>}
+          </li>
+        ))}
+      </ol>
+      <div className="muted xs">Setelah 3 langkah selesai, tombol <b>Rekam dengan Video AI</b> muncul di sini.</div>
+    </div>
   )
 }
