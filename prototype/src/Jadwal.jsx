@@ -8,7 +8,7 @@ import Stopwatch from './Stopwatch.jsx'
 const ROLES = ['TL', 'GL', 'SH']
 
 export default function Jadwal(p) {
-  const { schedule, setSchedule, signs, setSigns, route, go, notify, queue } = p
+  const { schedule, setSchedule, signs, setSigns, route, go, notify, queue, aiReady } = p
   const [open, setOpen] = useState(route.detail || null) // { jobId, day }
   const days = Array.from({ length: DAYS_IN_MONTH }, (_, i) => i + 1)
   const mine = Object.entries(schedule).filter(([k, v]) => v.status === 'Plan' && Number(k.split('|')[1]) >= TODAY).length
@@ -76,7 +76,8 @@ export default function Jadwal(p) {
         <span><i className="mk plan" /> Plan</span><span><i className="mk act" /> Actual</span>
         <span><i className="mk pp" /> Priority Point</span><span><i className="mk act2" /> Actual &gt; 1</span>
         <span><i className="mk early" /> Early</span><span><i className="mk delay" /> Delayed</span><span><i className="mk over" /> Overdue</span>
-        <span className="lg-ai"><span className="mk-ai solo"><Icon name="sparkle" size={9} stroke={2.6} /></span> Video AI</span>
+        <span className="lg-ai"><span className="mk-ai solo"><Icon name="sparkle" size={9} stroke={2.6} /></span> Actual dgn Video AI</span>
+        <span><span className="ai-ready"><Icon name="sparkle" size={12} stroke={2.4} /></span> Job siap Video AI</span>
       </div>
 
       <div className="card cal-wrap mt-s">
@@ -89,7 +90,7 @@ export default function Jadwal(p) {
           <tbody>
             {JOBS.map((j, i) => (
               <tr key={j.id}>
-                <td>{i + 1}</td><td className="small">{ORG.line}</td><td className="small b">{j.name}</td><td className="small">{OBSERVER.name}</td><td className="small">{SHIFT}</td>
+                <td>{i + 1}</td><td className="small">{ORG.line}</td><td className="small b">{j.name}{aiReady(j.id).ok && <span className="ai-ready" title={`Video AI siap · ${aiReady(j.id).vehicles.join(', ')}`}><Icon name="sparkle" size={12} stroke={2.4} /></span>}</td><td className="small">{OBSERVER.name}</td><td className="small">{SHIFT}</td>
                 {days.map((d) => (
                   <td key={d} className={`c ${d === TODAY ? 'today' : ''} ${isWeekend(d) ? 'we' : ''} ${d < TODAY ? 'past' : ''}`}>
                     <button onClick={() => cellClick(j.id, d)} aria-label={`${j.name} tanggal ${d}`}>{mark(j.id, d)}</button>

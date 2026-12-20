@@ -2,10 +2,11 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Player } from './cam.jsx'
 import { Icon, PageBar, Modal, fmt, fmt1, dtk } from './ui.jsx'
 import { refImageFor } from './sim.js'
-import { JOBS, MODELS, SW_COLS, ORG, TODAY, CAT_NAME, aiCats, elementsOf, jobById } from './data.js'
+import { JOBS, MODELS, SW_COLS, ORG, TODAY, CAT_NAME, MIN_CYCLES, aiCats, elementsOf, jobById } from './data.js'
 import { analyze } from './ai.js'
 import { useVideoUrl, uid } from './store.js'
 import { FotoModal } from './PosisiKamera.jsx'
+import Kesiapan from './Kesiapan.jsx'
 
 const ANNOTATOR = 'Kristanto (GL)'
 const CATS = SW_COLS.map((c) => c.key) // uk, fs, kp
@@ -30,7 +31,7 @@ function isDone(s, cats) {
 }
 
 // ---------------- Daftar anotasi + status pembelajaran AI ----------------
-function Landing({ annotations, aiModels, positions, go, setPositions, notify }) {
+function Landing({ annotations, aiModels, positions, go, setPositions, notify, learn, review }) {
   const [adding, setAdding] = useState(false)
   return (
     <main className="page">
@@ -50,11 +51,11 @@ function Landing({ annotations, aiModels, positions, go, setPositions, notify })
               const done = Object.values(a.segs).filter((s) => isDone(s, cats)).length
               return (
                 <tr key={a.id}>
-                  <td><b>{j.name}</b><div className="muted xs">{j.pos} · {a.code}</div></td>
+                  <td><b>{j.name}</b><div className="muted xs">{j.pos} · {a.code}</div>{a.returnNote && a.status === 'Draft' && <div className="ret-note">Dikembalikan: {a.returnNote}</div>}</td>
                   <td>{[...new Set(a.cycles.map((c) => c.model || a.model))].join(', ')}</td>
                   <td className="small">{cats.map((c) => CAT_NAME[c]).join(', ')}</td>
                   <td><span className="row gap-s"><span className="meter sm"><div className="ok" style={{ width: `${Math.min(100, (done / total) * 100)}%` }} /></span><span className="small">{done}/{total} poin</span></span></td>
-                  <td><span className={`st-pill ${a.status === 'Draft' ? 'warn' : a.status === 'Final' ? 'ok' : 'blue'}`}>{a.status}</span></td>
+                  <td><span className={`st-pill ${a.status === 'Draft' ? 'warn' : ['Final', 'Disetujui'].includes(a.status) ? 'ok' : 'blue'}`}>{a.status}</span></td>
                   <td><button className={`btn sm ${a.status === 'Draft' ? 'primary' : 'ghost'}`} onClick={() => go('anotasi', { annId: a.id })}>{a.status === 'Draft' ? 'Lanjutkan' : 'Lihat'}</button></td>
                 </tr>
               )
@@ -65,26 +66,9 @@ function Landing({ annotations, aiModels, positions, go, setPositions, notify })
       </section>
 
       <section className="card mt-s">
-        <h2 className="sec-h">Status pembelajaran AI per job</h2>
-        <p className="muted small">AI hanya bisa dipakai di Rekam Video AI untuk kategori yang sudah dipelajari dari anotasi yang divalidasi.</p>
-        <div className="tbl-scroll"><table className="grid">
-          <thead><tr><th>Job / Pos</th><th>Posisi kamera</th>{CATS.map((c) => <th key={c}>{CAT_NAME[c]}</th>)}</tr></thead>
-          <tbody>
-            {JOBS.map((j) => {
-              const m = aiModels[j.id]
-              const pos = positions.filter((x) => x.jobId === j.id && x.status === 'Active')
-              return (
-                <tr key={j.id}>
-                  <td><b>{j.name}</b><div className="muted xs">{j.pos}</div></td>
-                  <td>{pos.length ? <span className="st-pill ok">{pos.length} posisi aktif</span> : <span className="st-pill grey">Belum diatur</span>}</td>
-                  {CATS.map((c) => (
-                    <td key={c}>{aiCats(m).includes(c) ? <span className="st-pill ok">AI siap · {m.version}</span> : <span className="ai-none">Belum ada pembelajaran – AI belum bisa dipakai</span>}</td>
-                  ))}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table></div>
+        <h2 className="sec-h">Kesiapan Video AI per job × model kendaraan</h2>
+        <p className="muted small">AI bisa dipakai di Rekam dengan Video AI setelah tiap model kendaraan punya minimal {MIN_CYCLES} siklus anotasi yang disetujui GL/SH. Setelah disetujui, AI dilatih otomatis.</p>
+        <Kesiapan aiModels={aiModels} positions={positions} learn={learn} review={review} />
       </section>
       {adding && <TambahModal onClose={() => setAdding(false)} positions={positions} setPositions={setPositions} aiModels={aiModels} go={go} notify={notify} />}
     </main>
@@ -298,7 +282,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
         if (!isDone(s, cats)) continue
         for (const c of cats) {
           const sug = cells[`${e.no}|${c}`]
-          items.push({ id: uid(), annId: a.id, jobId: a.jobId, elNo: e.no, cycle: cy.c, col: c, label: s.labels[c], ai: sug ? (sug.ai === 'MANUAL' ? 'cek manual' : sug.ai) : 'belum belajar', aiConf: sug?.conf || 0, annotator: a.annotator.split(' ')[0], ts: s.start, te: s.end, note: s.labels[c] === 'NG' ? s.note : '', area: s.area, status: 'Menunggu', video: a.video, source: `Anotasi · ${cy.model || a.model}` })
+          items.push({ id: uid(), annId: a.id, jobId: a.jobId, elNo: e.no, cycle: cy.c, col: c, label: s.labels[c], ai: sug ? (sug.ai === 'MANUAL' ? 'cek manual' : sug.ai) : 'belum belajar', aiConf: sug?.conf || 0, annotator: a.annotator.split(' ')[0], ts: s.start, te: s.end, note: s.labels[c] === 'NG' ? s.note : '', area: s.area, status: 'Menunggu', video: a.video, vehicle: cy.model || a.model, source: `Anotasi · ${cy.model || a.model}` })
         }
       }
     }

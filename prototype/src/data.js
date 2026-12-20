@@ -114,9 +114,18 @@ export const SEED_POSITIONS = [
 
 // Model AI per job (hasil latih dari label valid)
 export const SEED_MODELS = {
-  J09: { version: 'swo-seatbelt-v3', acc: 0.88, nLabels: 640, cats: ['uk', 'fs', 'kp'], trainedAt: `${dateStr(18)}T16:20:00` },
-  J02: { version: 'swo-bumper-v1', acc: 0.82, nLabels: 210, cats: ['uk', 'fs'], trainedAt: `${dateStr(15)}T10:05:00` },
+  J09: { version: 'swo-seatbelt-v3', acc: 0.88, nLabels: 640, cats: ['uk', 'fs', 'kp'], vehicles: ['Veloz', 'Yaris', 'Avanza', 'New Yaris'], trainedAt: `${dateStr(18)}T16:20:00` },
+  J02: { version: 'swo-bumper-v1', acc: 0.82, nLabels: 210, cats: ['uk', 'fs'], vehicles: ['Veloz', 'Avanza'], trainedAt: `${dateStr(15)}T10:05:00` },
 }
+
+// Siklus anotasi yang sudah disetujui GL/SH per job|model kendaraan tapi belum cukup untuk dilatih (usulan)
+export const MIN_CYCLES = 3
+export const SEED_LEARN = { 'J09|Fortuner': 2, 'J02|Yaris': 1 }
+/** Model kendaraan apa saja yang sudah dipelajari AI job ini. */
+export const aiVehicles = (jobId, m) => (m ? m.vehicles || SEED_MODELS[jobId]?.vehicles || MODELS : [])
+/** Kendaraan default label lama (seed) bila belum ada field vehicle. */
+export const SEED_VEH = { J09: 'Fortuner', J02: 'Yaris', J07: 'Avanza' }
+export const vehOf = (r) => r.vehicle || (r.source?.startsWith('Anotasi · ') ? r.source.slice(10) : SEED_VEH[r.jobId] || 'Avanza')
 
 export const SEED_DATASET = { valid: 1240, rejected: 12, acc: 0.88 }
 

@@ -80,7 +80,7 @@ export function feedbackFromObs(o) {
     const res = o.sw.cells[k]?.res
     if (!res) continue
     if (aiCell.ai === res) agree.push(k)
-    else differ.push({ id: uid(), jobId: o.jobId, elNo: Number(elNo), col, label: res, ai: aiCell.ai === 'MANUAL' ? 'cek manual' : aiCell.ai, aiConf: aiCell.conf, annotator: 'WAWAN SISMANTO (observer)', ts: aiCell.ts, note: o.sw.cells[k]?.detail || '', status: 'Menunggu', video: o.video, source: 'Konfirmasi observer' })
+    else differ.push({ id: uid(), jobId: o.jobId, elNo: Number(elNo), col, label: res, ai: aiCell.ai === 'MANUAL' ? 'cek manual' : aiCell.ai, aiConf: aiCell.conf, annotator: 'WAWAN SISMANTO (observer)', ts: aiCell.ts, note: o.sw.cells[k]?.detail || '', status: 'Menunggu', video: o.video, vehicle: o.model, source: 'Konfirmasi observer' })
   }
   return { agree, differ }
 }

@@ -557,3 +557,19 @@ textarea.need { border-color: #fda29b; background: #fff6f5; }
 .ai-steps li.now .dot { background: var(--danger); border-color: var(--danger); color: #fff; }
 .ai-steps li.now b { color: var(--text); }
 .ai-steps .btn.sm { flex: none; }
+
+/* Review per anotasi */
+.banner.blue { background: var(--primary-s); color: var(--primary-text); }
+.banner .meter { width: 160px; }
+.rv-list { display: flex; flex-direction: column; gap: 12px; }
+.rv-card { padding: 14px 16px; }
+.rv-head { display: flex; align-items: center; gap: 8px; background: none; border: 0; text-align: left; padding: 4px 0; min-height: 44px; color: var(--text); }
+.rot-90 { transform: rotate(-90deg); }
+.rv-back { display: flex; gap: 8px; align-items: center; }
+.rv-back .free { flex: 1; min-height: 36px; }
+.rv tr.rejrow td { opacity: .45; text-decoration: line-through; }
+.rtag.btnlike { border: 0; cursor: pointer; min-height: 30px; }
+.kesiapan td { vertical-align: middle; }
+.kesiapan .meter.sm { width: 70px; display: inline-block; }
+.ai-ready { display: inline-flex; align-items: center; margin-left: 4px; color: var(--danger); vertical-align: middle; }
+.ret-note { color: var(--danger); font-size: 11px; margin-top: 2px; }
