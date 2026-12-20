@@ -7,6 +7,7 @@ import { analyze } from './ai.js'
 import { useVideoUrl, uid } from './store.js'
 import { FotoModal } from './PosisiKamera.jsx'
 import Kesiapan from './Kesiapan.jsx'
+import Tutorial from './Tutorial.jsx'
 
 const ANNOTATOR = 'Kristanto (GL)'
 const CATS = SW_COLS.map((c) => c.key) // uk, fs, kp
@@ -33,10 +34,11 @@ function isDone(s, cats) {
 // ---------------- Daftar anotasi + status pembelajaran AI ----------------
 function Landing({ annotations, aiModels, positions, go, setPositions, notify, learn, review }) {
   const [adding, setAdding] = useState(false)
+  const [tut, setTut] = useState(false)
   return (
     <main className="page">
       <PageBar crumbs={['SW Schedule', 'Training AI', 'Anotasi Video']} title="Anotasi Video" chip={`Annotator: ${ANNOTATOR}`}
-        right={<button className="btn primary big" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Tambah Anotasi</button>} />
+        right={<span className="row gap-s"><button className="btn ghost big" onClick={() => setTut(true)}><Icon name="info" size={16} /> Tutorial</button><button className="btn primary big" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Tambah Anotasi</button></span>} />
 
       <section className="card mt">
         <h2 className="sec-h">Anotasi saya</h2>
@@ -70,6 +72,7 @@ function Landing({ annotations, aiModels, positions, go, setPositions, notify, l
         <p className="muted small">AI bisa dipakai di Rekam dengan Video AI setelah tiap model kendaraan punya minimal {MIN_CYCLES} siklus anotasi yang disetujui GL/SH. Setelah disetujui, AI dilatih otomatis.</p>
         <Kesiapan aiModels={aiModels} positions={positions} learn={learn} review={review} />
       </section>
+      {tut && <Tutorial onClose={() => setTut(false)} />}
       {adding && <TambahModal onClose={() => setAdding(false)} positions={positions} setPositions={setPositions} aiModels={aiModels} go={go} notify={notify} />}
     </main>
   )
@@ -178,6 +181,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
   const [cyc, setCyc] = useState(a.cycles[0]?.c || 1)
   const [elNo, setElNo] = useState(1)
   const [tool, setTool] = useState(null)
+  const [tut, setTut] = useState(false)
   const [drag, setDrag] = useState(null)
   const [range, setRange] = useState(null)
   const [adding, setAdding] = useState(false)
@@ -324,6 +328,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
         right={(
           <span className="row gap-s">
             <span className="an4-prog" title="Poin selesai dinilai"><span className="meter sm"><div className="ok" style={{ width: `${(totalDone / total) * 100}%` }} /></span>{totalDone}/{total} poin</span>
+            <button className="btn ghost" onClick={() => setTut(true)} aria-label="Tutorial"><Icon name="info" size={14} /> Tutorial</button>
             <button className="btn ghost" onClick={onBack}><Icon name="back" size={14} /> Daftar</button>
             {ro ? <span className="st-pill ok">{a.status}</span>
               : <button className="btn success" disabled={!fullCycles} title={fullCycles ? '' : 'Nilai semua poin di 1 siklus dulu'} onClick={submit}>Kirim untuk Review</button>}
@@ -442,6 +447,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
           </ol>
         </section>
       </div>
+      {tut && <Tutorial onClose={() => setTut(false)} />}
     </main>
   )
 }
