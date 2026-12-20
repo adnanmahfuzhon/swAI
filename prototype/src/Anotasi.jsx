@@ -315,13 +315,33 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
   const curEl = els.find((e) => e.no === elNo)
   const st = (s) => (isDone(s, cats) ? (cats.some((c) => s.labels[c] === 'NG') ? 'ng' : 'ok') : s?.end != null ? 'time' : '')
 
+  const total = a.cycles.length * els.length
+  const sCur = segOf(elNo)
+  const s0Cur = startOf(elNo)
   return (
-    <main className="page an3">
+    <main className="page an3 an4">
       <PageBar crumbs={['Training AI', 'Anotasi Video', job.name]} title={`Anotasi · ${job.name}`} chip={`${job.pos} · ${pos?.name || 'posisi kamera'} · ${a.code}`}
-        right={<button className="btn ghost" onClick={onBack}><Icon name="back" size={14} /> Daftar anotasi</button>} />
+        right={(
+          <span className="row gap-s">
+            <span className="an4-prog" title="Poin selesai dinilai"><span className="meter sm"><div className="ok" style={{ width: `${(totalDone / total) * 100}%` }} /></span>{totalDone}/{total} poin</span>
+            <button className="btn ghost" onClick={onBack}><Icon name="back" size={14} /> Daftar</button>
+            {ro ? <span className="st-pill ok">{a.status}</span>
+              : <button className="btn success" disabled={!fullCycles} title={fullCycles ? '' : 'Nilai semua poin di 1 siklus dulu'} onClick={submit}>Kirim untuk Review</button>}
+          </span>
+        )} />
 
-      <div className="an3-top mt">
-        <div className="card pad-s">
+      <div className="an4-cats">
+        <span className="lbl-caps">Kategori dinilai:</span>
+        {CATS.map((c) => (
+          <label key={c} className={`cat-chip ${cats.includes(c) ? 'on' : ''}`} title={learned.includes(c) ? `Saran AI aktif (${model.version})` : 'AI belum bisa dipakai – belum ada pembelajaran'}>
+            <input type="checkbox" disabled={ro} checked={cats.includes(c)} onChange={(e) => setA((x) => ({ ...x, cats: e.target.checked ? [...cats, c] : cats.filter((y) => y !== c) }))} />
+            {CAT_NAME[c]}{!learned.includes(c) && <small className="ai-none">AI belum belajar</small>}
+          </label>
+        ))}
+      </div>
+
+      <div className="an4-grid">
+        <div className="card pad-s an4-left">
           <Player ref={pRef} url={url} sim={a.video.sim} rate={rate} onTime={onTime} className="an-player">
             <div className={`box-layer ${tool ? 'on' : ''}`} {...boxEvt}>
               {(seg.area || []).map((b, i) => b.point
@@ -329,25 +349,22 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
                 : <div key={i} className={`abox ${TOOLS.find((z) => z.k === b.tag)?.cls || ''}`} style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}><span>{b.tag}</span></div>)}
               {drag && <div className="abox draw" style={{ left: `${Math.min(drag.x0, drag.x1) * 100}%`, top: `${Math.min(drag.y0, drag.y1) * 100}%`, width: `${Math.abs(drag.x1 - drag.x0) * 100}%`, height: `${Math.abs(drag.y1 - drag.y0) * 100}%` }} />}
             </div>
-            {curEl && <div className="el-label">Poin {curEl.no} · {curEl.kata} {curEl.name}</div>}
             {!ro && (
               <div className="vtools" role="toolbar" aria-label="Alat tandai di video">
-                <span className="vt-h">Tandai poin {elNo}:</span>
                 {TOOLS.map((z) => (
                   <button key={z.k} className={`${z.cls} ${tool === z.k ? 'on' : ''}`} aria-pressed={tool === z.k} onClick={() => { setTool(tool === z.k ? null : z.k); pRef.current?.pause(); setTimeout(() => force((v) => v + 1), 30) }}>
                     <Icon name={z.point ? 'rec' : 'box'} size={13} /> {z.label}</button>
                 ))}
-                {seg.area?.length > 0 && <button className="del" onClick={() => setSegN(elNo, { area: [] })}><Icon name="trash" size={13} /> Hapus ({seg.area.length})</button>}
+                {seg.area?.length > 0 && <button className="del" onClick={() => setSegN(elNo, { area: [] })} aria-label="Hapus tanda"><Icon name="trash" size={13} /> {seg.area.length}</button>}
               </div>
             )}
-            {tool && <div className="box-hint">{TOOLS.find((z) => z.k === tool).point ? 'Ketuk posisi titik tekan' : `Seret untuk menandai ${tool}`} · poin {elNo} · ketuk alat lagi untuk selesai</div>}
+            {tool && <div className="box-hint">{TOOLS.find((z) => z.k === tool).point ? 'Ketuk posisi titik tekan' : `Seret untuk menandai ${tool}`} · ketuk alat lagi untuk selesai</div>}
           </Player>
           <div className="ctl">
             <button className="icon-btn lg" aria-label="Mundur 1 frame" onClick={() => pRef.current.seek(pRef.current.time() - 1 / 30)}><Icon name="frameprev" size={18} /></button>
             <button className="play-btn" aria-label={playing ? 'Jeda' : 'Putar'} onClick={togglePlay}><Icon name={playing ? 'stop' : 'play'} size={20} /></button>
             <button className="icon-btn lg" aria-label="Maju 1 frame" onClick={() => pRef.current.seek(pRef.current.time() + 1 / 30)}><Icon name="framenext" size={18} /></button>
             <span className="seg sm">{[0.5, 1, 2].map((r) => <button key={r} className={rate === r ? 'on' : ''} onClick={() => setRate(r)}>{r}×</button>)}</span>
-            {range && <span className="pill-ai">Memutar poin {elNo}: {fmt(range[0])}–{fmt(range[1])}</span>}
             <span className="grow" /><b className="tnum">{fmt1(t)} / {fmt(a.video.dur)}</b>
           </div>
           <div className="scrub" role="slider" aria-label="Posisi video siklus ini" aria-valuenow={Math.round(t)} tabIndex={0}
@@ -355,37 +372,27 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
             {els.map((e) => { const s = segOf(e.no); const s0 = startOf(e.no); return s0 != null && s.end != null ? <span key={e.no} className={`sblk ${st(s)} ${e.no === elNo ? 'on' : ''}`} style={{ left: pct(s0), width: `calc(${pct(s.end)} - ${pct(s0)})` }}>{e.no}</span> : null })}
             {t >= cs && t <= ce && <span className="playhead" style={{ left: pct(t) }} />}
           </div>
+
+          {curEl && (
+            <div className="mark-bar">
+              <div className="mb-info">
+                <span className="mb-n">{curEl.no}</span>
+                <div className="grow"><b>{curEl.kata} {curEl.name}</b>
+                  <div className="tnum small">{s0Cur != null ? fmt1(s0Cur) : '--'} → {sCur.end != null ? fmt1(sCur.end) : '--'}{s0Cur != null && sCur.end != null && <span className="muted"> ({dtk(sCur.end - s0Cur)})</span>}</div></div>
+                <button className="icon-btn" aria-label="Poin sebelumnya" disabled={elNo <= 1} onClick={() => select(elNo - 1)}><Icon name="chevron" size={18} className="rot90" /></button>
+                <button className="icon-btn" aria-label="Poin berikutnya" disabled={elNo >= els.length} onClick={() => select(elNo + 1)}><Icon name="chevron" size={18} className="rot-90" /></button>
+              </div>
+              <div className="mb-btns">
+                <button className="btn ghost" disabled={s0Cur == null} onClick={() => playEl(elNo)}><Icon name="play" size={13} /> Putar poin</button>
+                {!ro && <button className="btn outline" onClick={() => setStart(elNo)}><Icon name="bracketL" size={14} /> Mulai di sini</button>}
+                {!ro && <button className="btn primary" onClick={() => setEnd(elNo)}><Icon name="bracketR" size={14} /> Selesai di sini</button>}
+              </div>
+              {range && <div className="pill-ai">Memutar poin {elNo}: {fmt(range[0])}–{fmt(range[1])}</div>}
+            </div>
+          )}
         </div>
 
-        <aside className="card side">
-          <b>Kategori dianotasi</b>
-          <div className="cat-status">
-            {CATS.map((c) => (
-              <div key={c} className={cats.includes(c) ? '' : 'off'}>
-                <label className="row gap-s"><input type="checkbox" disabled={ro} checked={cats.includes(c)} onChange={(e) => setA((x) => ({ ...x, cats: e.target.checked ? [...cats, c] : cats.filter((y) => y !== c) }))} /><b>{CAT_NAME[c]}</b></label>
-                {learned.includes(c) ? <small className="txt-ok">Saran AI aktif ({model.version})</small> : <small className="ai-none">AI belum bisa dipakai – belum ada pembelajaran</small>}
-              </div>
-            ))}
-          </div>
-          <div className="row between mt-s"><b>Progres</b><span className="muted small">{totalDone}/{a.cycles.length * els.length} poin</span></div>
-          <div className="meter"><div className="ok" style={{ width: `${(totalDone / (a.cycles.length * els.length)) * 100}%` }} /></div>
-          <ol className="howto small">
-            <li>Tekan <b>Putar</b>. Saat satu poin selesai, tekan <b>Selesai di sini</b> di barisnya – poin berikutnya otomatis mulai dari situ.</li>
-            <li>Nilai <b>OK / NG</b> per kategori langsung di baris. NG wajib catatan.</li>
-            <li>Tandai posisi tangan / titik tekan dengan alat di atas video.</li>
-          </ol>
-          <span className="grow" />
-          {ro ? <div className="banner ok"><Icon name="check" size={14} /> {a.status}</div> : (
-            <>
-              <button className="btn success big block" disabled={!fullCycles} onClick={submit}>Kirim untuk Review</button>
-              {!fullCycles && <div className="muted xs">Bisa dikirim setelah semua poin urutan kerja di 1 siklus dinilai.</div>}
-            </>
-          )}
-        </aside>
-      </div>
-
-      <section className="card mt-s">
-        <div className="row between wrap gap">
+        <section className="card an4-right">
           <div className="cyc-tabs2" role="tablist">
             {a.cycles.map((c) => (
               <button key={c.c} role="tab" aria-selected={c.c === cyc} className={c.c === cyc ? 'on' : ''} onClick={() => { setCyc(c.c); setElNo(1); pRef.current?.seek(c.start) }}>
@@ -395,59 +402,46 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
             {!ro && (adding ? (
               <span className="add-inline"><select value={newModel} onChange={(e) => setNewModel(e.target.value)} aria-label="Model unit berikutnya">{MODELS.map((x) => <option key={x}>{x}</option>)}</select>
                 <button className="btn primary sm" onClick={addCycle}>Tambah</button><button className="btn ghost sm" onClick={() => setAdding(false)}>Batal</button></span>
-            ) : <button className="add-link" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Tambah siklus (model lain)</button>)}
+            ) : <button className="add-link" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Siklus lain</button>)}
             {a.cycles.length > 1 && !ro && cyc !== a.cycles[0].c && <button className="link small" onClick={() => removeCycle(cyc)}>Hapus siklus ini</button>}
           </div>
-          {!ro && learned.length > 0 && <button className="btn ghost sm" onClick={autoTimes}><Icon name="sparkle" size={13} /> Isi waktu dari pola AI</button>}
-        </div>
+          {!ro && learned.length > 0 && <button className="btn ghost sm mt-s" onClick={autoTimes}><Icon name="sparkle" size={13} /> Isi waktu dari pola AI</button>}
 
-        <div className="tbl-scroll mt-s">
-          <table className="grid seqtbl">
-            <thead><tr>
-              <th className="center">No</th><th>Urutan kerja {job.name}</th><th>Waktu di video</th>
-              {cats.map((c) => <th key={c} className="center">{CAT_NAME[c]}</th>)}
-              <th>Catatan NG</th><th className="center">Tanda</th>
-            </tr></thead>
-            <tbody>
-              {els.map((e) => {
-                const s = segOf(e.no)
-                const s0 = startOf(e.no)
-                const hasNg = cats.some((c) => s.labels[c] === 'NG')
-                return (
-                  <tr key={e.no} className={`${e.no === elNo ? 'sel' : ''} ${st(s)}`} onClick={() => select(e.no)}>
-                    <td className="center"><span className={`seq-n ${st(s)}`}>{isDone(s, cats) ? <Icon name={st(s) === 'ng' ? 'x' : 'check'} size={12} stroke={3} /> : e.no}</span></td>
-                    <td><b>{e.kata}</b> {e.name}<div className="muted xs">{e.eis} · Rank {e.rank} · {e.variant}</div></td>
-                    <td className="timecell" onClick={(ev) => { ev.stopPropagation(); setElNo(e.no) }}>
-                      <div className="tnum">{s0 != null ? fmt1(s0) : '--'} → {s.end != null ? fmt1(s.end) : '--'} {s0 != null && s.end != null && <span className="muted xs">({dtk(s.end - s0)})</span>}</div>
-                      <div className="row gap-s mt-xs">
-                        <button className="btn ghost xs" disabled={s0 == null} onClick={() => playEl(e.no)} aria-label={`Putar poin ${e.no}`}><Icon name="play" size={11} /> Putar</button>
-                        {!ro && <button className="btn ghost xs" onClick={() => { setElNo(e.no); setStart(e.no) }}>Mulai di sini</button>}
-                        {!ro && <button className={`btn xs ${e.no === elNo && s.end == null ? 'primary' : 'outline'}`} onClick={() => { setElNo(e.no); setEnd(e.no) }}>Selesai di sini</button>}
-                      </div>
-                    </td>
+          <ol className="pt-list">
+            {els.map((e) => {
+              const s = segOf(e.no)
+              const s0 = startOf(e.no)
+              const hasNg = cats.some((c) => s.labels[c] === 'NG')
+              return (
+                <li key={e.no} className={`pt ${e.no === elNo ? 'sel' : ''} ${st(s)}`} onClick={() => select(e.no)}>
+                  <div className="pt-top">
+                    <span className={`seq-n ${st(s)}`}>{isDone(s, cats) ? <Icon name={st(s) === 'ng' ? 'x' : 'check'} size={12} stroke={3} /> : e.no}</span>
+                    <div className="grow"><b>{e.kata}</b> {e.name}
+                      <div className="muted xs tnum">{s0 != null ? fmt1(s0) : '--'} → {s.end != null ? fmt1(s.end) : '--'} · {e.eis}</div></div>
+                    <button className="btn ghost xs" disabled={s0 == null || s.end == null} onClick={(ev) => { ev.stopPropagation(); playEl(e.no) }} aria-label={`Putar poin ${e.no}`}><Icon name="play" size={11} /></button>
+                  </div>
+                  <div className="pt-cats" onClick={(ev) => ev.stopPropagation()}>
                     {cats.map((c) => {
                       const sug = ai.cells[`${e.no}|${c}`]
                       const v = s.labels[c]
                       return (
-                        <td key={c} className="center" onClick={(ev) => { ev.stopPropagation(); setElNo(e.no) }}>
+                        <div key={c} className="pt-cat">
+                          <small>{CAT_NAME[c]}{sug ? <span className={`sug ${v && sug.ai !== 'MANUAL' && v !== sug.ai ? 'diff' : ''}`}> · AI {sug.ai === 'MANUAL' ? 'cek' : sug.ai}</span> : ''}</small>
                           <span className="okng sm" role="radiogroup" aria-label={`${CAT_NAME[c]} poin ${e.no}`}>
                             {['OK', 'NG'].map((x) => <button key={x} role="radio" aria-checked={v === x} disabled={ro} className={v === x ? `on ${x.toLowerCase()}` : ''} onClick={() => label(e.no, c, x)}>{x}</button>)}
                           </span>
-                          <div className="xs mt-xs">{sug ? <span className={`sug ${v && sug.ai !== 'MANUAL' && v !== sug.ai ? 'diff' : ''}`}>AI: {sug.ai === 'MANUAL' ? 'cek manual' : `${sug.ai} ${Math.round(sug.conf * 100)}%`}</span> : <span className="ai-none">AI belum belajar</span>}</div>
-                        </td>
+                        </div>
                       )
                     })}
-                    <td onClick={(ev) => { ev.stopPropagation(); setElNo(e.no) }}>{hasNg ? <input className={`ng-note ${!s.note?.trim() ? 'need' : ''}`} disabled={ro} placeholder="Wajib: kenapa NG" value={s.note} onChange={(ev) => setSegN(e.no, { note: ev.target.value })} aria-label={`Catatan NG poin ${e.no}`} /> : <span className="muted">-</span>}</td>
-                    <td className="center" onClick={(ev) => { ev.stopPropagation(); setElNo(e.no) }}>
-                      <button className="btn ghost xs" onClick={() => { select(e.no); setTool(tool || TOOLS[0].k) }} title="Tandai posisi tangan di video"><Icon name="box" size={12} /> {s.area?.length || 0}</button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                    <button className="btn ghost xs pt-mark" onClick={() => { select(e.no); setTool(tool || TOOLS[0].k) }} title="Tandai posisi tangan di video"><Icon name="box" size={12} /> {s.area?.length || 0}</button>
+                  </div>
+                  {hasNg && <input className={`ng-note ${!s.note?.trim() ? 'need' : ''}`} onClick={(ev) => ev.stopPropagation()} disabled={ro} placeholder="Wajib: kenapa NG" value={s.note} onChange={(ev) => setSegN(e.no, { note: ev.target.value })} aria-label={`Catatan NG poin ${e.no}`} />}
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+      </div>
     </main>
   )
 }

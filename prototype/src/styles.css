@@ -574,3 +574,34 @@ textarea.need { border-color: #fda29b; background: #fff6f5; }
 .ai-ready { display: inline-flex; align-items: center; margin-left: 4px; color: var(--danger); vertical-align: middle; }
 .ret-note { color: var(--danger); font-size: 11px; margin-top: 2px; }
 .tilt.info .tilt-line { background: rgba(255,255,255,.75); }
+
+/* Anotasi v4: video kiri tetap terlihat, tombol Mulai/Selesai di bawah video, list poin di kanan */
+.rot90 { transform: rotate(90deg); }
+.an4-prog { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); margin-right: 4px; }
+.an4-prog .meter.sm { width: 80px; }
+.an4-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 10px; }
+.cat-chip { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--border-s); background: #fff; border-radius: 99px; padding: 4px 12px; min-height: 36px; font-size: 13px; font-weight: 600; color: var(--text-3); cursor: pointer; }
+.cat-chip.on { border-color: var(--primary); color: var(--primary-text); background: var(--primary-s); }
+.cat-chip small { font-weight: 500; font-size: 11px; padding: 0 6px; }
+.an4-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(330px, 1fr); gap: 14px; align-items: start; }
+.an4-left { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 8px; }
+.an4-left .ctl { margin-top: 0; }
+.an4-right { max-height: calc(100vh - 80px); overflow-y: auto; position: sticky; top: 64px; padding: 12px; }
+.mark-bar { border: 1.5px solid var(--primary); background: var(--primary-s); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mb-info { display: flex; align-items: center; gap: 10px; }
+.mb-info b { font-size: 14px; }
+.mb-n { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-weight: 700; }
+.mb-btns { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 8px; }
+.mb-btns .btn { min-height: 48px; font-size: 14px; font-weight: 600; justify-content: center; }
+.pt-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pt { border: 1.5px solid var(--border-s); border-radius: 12px; padding: 10px; background: #fff; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+.pt.sel { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-s); }
+.pt.ok:not(.sel) { background: #f6fef9; } .pt.ng:not(.sel) { background: #fff6f5; }
+.pt-top { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.pt-cats { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; cursor: default; }
+.pt-cat { display: flex; flex-direction: column; gap: 3px; }
+.pt-cat small { font-size: 11px; color: var(--text-3); font-weight: 600; }
+.pt-cat .okng.sm button { min-width: 46px; min-height: 40px; }
+.pt-mark { margin-left: auto; min-height: 40px; }
+.pt .ng-note { width: 100%; }
+@media (max-width: 1000px) { .an4-grid { grid-template-columns: 1fr; } .an4-left, .an4-right { position: static; max-height: none; } }
