@@ -126,7 +126,6 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
     { ok: m.match >= 55, label: `QR tiang pos terbaca (${pos.qr})` },
     { ok: m.match >= pos.minMatch, label: `Zona ${job.pos.toLowerCase()} penuh (awal – akhir pos)` },
     { ok: m.match >= 45, label: 'Body mobil & operator terlihat' },
-    { ok: rot <= 3, label: 'Kamera tegak' },
     { ok: m.light > 60 && m.light < 235, label: 'Cahaya cukup' },
   ]
   const fails = checks.filter((c) => !c.ok).length
@@ -187,7 +186,7 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
           {step === 'cek' ? <span className="pill-dark">Referensi: {pos.name}</span> : <span className="pill-rec"><span className="dot" /> REC {fmt(t)}</span>}
           <span className="grow" />
           {step === 'cek' ? <span className={`pill-st ${checks[1].ok ? 'ok' : 'bad'}`}>Kecocokan {m.match}%</span>
-            : <><span className={`pill-st ${checks[4].ok ? 'ok' : 'bad'}`}><Icon name={checks[4].ok ? 'check' : 'warn'} size={13} /> Cahaya {checks[4].ok ? 'OK' : 'kurang'}</span>
+            : <><span className={`pill-st ${checks[3].ok ? 'ok' : 'bad'}`}><Icon name={checks[3].ok ? 'check' : 'warn'} size={13} /> Cahaya {checks[3].ok ? 'OK' : 'kurang'}</span>
               <span className={`pill-st ${moved ? 'bad' : 'ok'}`}><Icon name={moved ? 'warn' : 'check'} size={13} /> {moved ? 'Bergeser' : 'Stabil'}</span></>}
         </div>
         <div className="stage-mid">
@@ -197,7 +196,7 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
         <div className="stage-bot">
           {step === 'cek' && (
             <>
-              <span className={`tilt ${rot <= 3 ? 'ok' : 'bad'}`}><span className="tilt-line" style={{ transform: `rotate(${mode === 'sim' ? off.rot : 0}deg)` }} />{rot <= 3 ? `Tegak ${rot}°` : `Miring ${rot}°`}</span>
+              <span className="tilt info" title="Info saja – yang menentukan adalah kecocokan dengan foto referensi posisi kamera"><span className="tilt-line" style={{ transform: `rotate(${mode === 'sim' ? off.rot : 0}deg)` }} />Sudut {rot}°</span>
               {mode === 'sim' && (
                 <span className="simpad" aria-label="Geser kamera simulasi">
                   <span className="xs">Geser kamera (simulasi):</span>
@@ -232,6 +231,7 @@ function Capture({ step, setStep, pos, posList, setPosId, job, setPositions, onC
             <div className="meter"><div style={{ width: `${m.match}%` }} className={checks[1].ok ? 'ok' : 'bad'} /><i style={{ left: `${pos.minMatch}%` }} /></div>
             <div className="muted small">Batas minimal {pos.minMatch}%</div>
             <ul className="checks">{checks.map((c) => <li key={c.label} className={c.ok ? 'ok' : 'bad'}><Icon name={c.ok ? 'check' : 'x'} size={13} stroke={3} /> {c.label}</li>)}</ul>
+            <div className="muted xs mt-s">Kamera tidak harus tegak. Asal kecocokan dengan foto referensi master sudah memenuhi batas, rekaman boleh dimulai, walaupun posisi master disimpan miring.</div>
             <div className="tips">Tips: berdiri di stiker lantai "Posisi Observer – {pos.name}" di {job.pos}. Jangan masuk jalur conveyor.{mode === 'sim' && ' (Simulasi: pakai tombol panah di bawah video untuk meluruskan kamera.)'}</div>
             <label className="row gap-s small mt-s"><input type="checkbox" checked={ghost} onChange={(e) => setGhost(e.target.checked)} /> Tampilkan bayangan foto referensi</label>
             {mode === 'sim' && (

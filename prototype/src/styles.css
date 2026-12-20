@@ -573,3 +573,4 @@ textarea.need { border-color: #fda29b; background: #fff6f5; }
 .kesiapan .meter.sm { width: 70px; display: inline-block; }
 .ai-ready { display: inline-flex; align-items: center; margin-left: 4px; color: var(--danger); vertical-align: middle; }
 .ret-note { color: var(--danger); font-size: 11px; margin-top: 2px; }
+.tilt.info .tilt-line { background: rgba(255,255,255,.75); }

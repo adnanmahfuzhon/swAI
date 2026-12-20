@@ -181,7 +181,7 @@ export function PosisiForm({ route, positions, setPositions, go, notify }) {
             <ul className="checks">
               <li className={hasPhoto ? 'ok' : 'bad'}><Icon name={hasPhoto ? 'check' : 'x'} size={13} stroke={3} /> Foto diambil dari posisi observer</li>
               <li className={d.box ? 'ok' : 'bad'}><Icon name={d.box ? 'check' : 'x'} size={13} stroke={3} /> Zona pos ditandai (awal – akhir pos)</li>
-              <li className="ok"><Icon name="check" size={13} stroke={3} /> Landscape, kamera tegak</li>
+              <li className="ok"><Icon name="check" size={13} stroke={3} /> Landscape (sudut kamera bebas, asal sama dengan foto referensi)</li>
               <li className={d.qrPlaced ? 'ok' : 'bad'}><Icon name={d.qrPlaced ? 'check' : 'x'} size={13} stroke={3} /> QR tiang pos terlihat</li>
             </ul>
             <b className="small mt db">Pengaturan kamera</b>
@@ -230,7 +230,7 @@ export function FotoModal({ pos, job, onClose, onUse }) {
     const id = setInterval(() => { const s = cam.current?.source() && signature(cam.current.source()); if (s) setLight(s.reduce((a, b) => a + b, 0) / s.length) }, 500)
     return () => clearInterval(id)
   }, [])
-  const chips = [['Landscape', land], ['Tegak', true], ['Cahaya', light > 60 && light < 235], ['Conveyor bergerak', true]]
+  const chips = [['Landscape', land], ['Cahaya', light > 60 && light < 235], ['Conveyor bergerak', true]]
   return (
     <Modal onClose={onClose} wide>
       <div className="m-head"><h2>Ambil Foto Referensi · {job.pos} · {pos.name || 'posisi baru'}</h2><button className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="x" /></button></div>
@@ -245,7 +245,7 @@ export function FotoModal({ pos, job, onClose, onUse }) {
         <div>
           <b className="small">Petunjuk</b>
           <ol className="small tips-list">
-            <li>Berdiri di stiker lantai posisi observer.</li><li>Pegang tablet landscape &amp; tegak setinggi dada.</li>
+            <li>Berdiri di stiker lantai posisi observer.</li><li>Pegang tablet landscape setinggi dada (boleh sedikit miring, asal sama dengan foto referensi).</li>
             <li>Pastikan zona pos dari awal sampai akhir pos masuk bingkai.</li><li>QR di tiang pos harus terlihat.</li><li>Ambil 2–3 foto saat ada body mobil di pos.</li>
           </ol>
           <b className="small">Hasil foto</b>
