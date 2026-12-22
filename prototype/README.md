@@ -69,5 +69,7 @@ Semua data (termasuk video di IndexedDB) tersimpan di browser. **Keluar Aplikasi
 
 ## Skeleton operator (YOLO26n-pose) – usulan
 - Di layar Anotasi, tombol **Skeleton** di atas video menjalankan YOLO26n-pose (Ultralytics, diekspor ke ONNX: `public/models/yolo26n-pose.onnx`) langsung di browser lewat onnxruntime-web.
-- Model memberi 17 titik tubuh COCO (sampai pergelangan, tanpa jari), jadi alat Tangan/Titik tekan tetap dipakai. "Simpan pose ke poin" menyimpan titik pose sebagai standar poin urutan kerja.
+- Model memberi 17 titik tubuh COCO (sampai pergelangan, tanpa jari).
+- Tiap poin urutan kerja punya 1 **area kerja** + pilihan tangan wajib (kedua / kanan / kiri / salah satu). **Cek tangan otomatis** mengambil frame tiap ±0,25 dtk di rentang poin: tangan di area ≥ 0,5 dtk → OK, tidak → NG (Urutan Kerja), pergelangan tidak terlihat → "Perlu dicek". Area diperbesar 5% karena pose hanya sampai pergelangan (semua angka usulan).
+- Yang sudah nyata: deteksi skeleton & cek area di layar anotasi. Yang masih simulasi: hasil AI saat observasi (Rekam dengan Video AI) dan pelatihan model.
 - Lisensi: YOLO26 berlisensi AGPL-3.0. Untuk dipakai sebagai aplikasi internal perusahaan perlu Ultralytics Enterprise License (https://www.ultralytics.com/license).

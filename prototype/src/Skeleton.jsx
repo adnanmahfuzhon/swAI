@@ -6,7 +6,10 @@ const HAND = new Set([7, 8, 9, 10]) // siku & pergelangan: paling penting untuk 
 /** Lapisan skeleton (YOLO26n-pose) di atas Player. getSource() → elemen video/canvas. */
 export default function SkeletonLayer({ on, getSource, onStatus, onResult }) {
   const cRef = useRef(null)
+  const cb = useRef({})
+  cb.current = { onStatus, onResult }
   useEffect(() => {
+    const onStatus = (x) => cb.current.onStatus?.(x), onResult = (x) => cb.current.onResult?.(x)
     if (!on) return
     let dead = false, raf, busy = false, lastT = -1, last = []
     onStatus?.({ state: 'load' })
@@ -54,6 +57,6 @@ export default function SkeletonLayer({ on, getSource, onStatus, onResult }) {
     }
     raf = requestAnimationFrame(loop)
     return () => { dead = true; cancelAnimationFrame(raf); const c = cRef.current; c?.getContext('2d').clearRect(0, 0, c.width, c.height) }
-  }, [on, getSource, onStatus, onResult])
+  }, [on, getSource])
   return <canvas ref={cRef} className="skel-layer" aria-hidden="true" />
 }

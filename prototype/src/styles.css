@@ -663,3 +663,12 @@ textarea.need { border-color: #fda29b; background: #fff6f5; }
 .player canvas.skel-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 .vtools button.sk svg { color: #32d583; }
 .skel-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); background: #fff; border-radius: 8px; padding: 6px 8px; }
+.abox.area { border: 2.5px dashed #fd853a; background: rgba(253,133,58,.12); }
+.abox.area.hit { border-color: #32d583; background: rgba(50,213,131,.16); }
+.abox.area.miss { border-color: #f04438; background: rgba(240,68,56,.12); }
+.abox.area > span { white-space: nowrap; }
+.area-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.area-bar .seg.sm button { min-height: 36px; }
+.auto-res { font-size: 12px; font-weight: 600; border-radius: 8px; padding: 6px 10px; }
+.auto-res.ok { background: var(--success-s); color: var(--success); } .auto-res.ng { background: var(--danger-s); color: var(--danger); } .auto-res.cek { background: var(--warn-s); color: var(--warn); }
+.abox.area span { background: #e04f16; } .abox.area.hit span { background: #039855; } .abox.area.miss span { background: #d92d20; }

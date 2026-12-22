@@ -9,15 +9,20 @@ import { FotoModal } from './PosisiKamera.jsx'
 import Kesiapan from './Kesiapan.jsx'
 import Tutorial from './Tutorial.jsx'
 import SkeletonLayer from './Skeleton.jsx'
+import { detectPose } from './pose.js'
 
 const ANNOTATOR = 'Kristanto (GL)'
 const CATS = SW_COLS.map((c) => c.key) // uk, fs, kp
-const TOOLS = [
-  { k: 'tangan kiri', label: 'Tangan kiri', cls: 't0' },
-  { k: 'tangan kanan', label: 'Tangan kanan', cls: 't1' },
-  { k: 'part', label: 'Part', cls: 't2' },
-  { k: 'titik tekan', label: 'Titik tekan', cls: 't3', point: true },
+const HANDS = [
+  { k: 'both', label: 'Kedua tangan' },
+  { k: 'right', label: 'Tangan kanan' },
+  { k: 'left', label: 'Tangan kiri' },
+  { k: 'any', label: 'Salah satu' },
 ]
+const handName = (k) => HANDS.find((h) => h.k === k)?.label || 'Kedua tangan'
+const AREA_MARGIN = 5 // % – area diperbesar sedikit karena pose hanya sampai pergelangan (usulan)
+const MIN_IN_AREA = 0.5 // detik minimal tangan di area agar dianggap terpenuhi (usulan)
+const WRIST = { left: 9, right: 10 }
 const EMPTY = { start: null, end: null, labels: {}, note: '', area: [] }
 
 /** B1 – Anotasi Video: rekam urutan kerja satu job, lalu nilai tiap poin urutan kerja langsung di list. */
@@ -181,12 +186,13 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
   const [rate, setRate] = useState(1)
   const [cyc, setCyc] = useState(a.cycles[0]?.c || 1)
   const [elNo, setElNo] = useState(1)
-  const [tool, setTool] = useState(null)
+  const [tool, setTool] = useState(null) // 'area' saat menggambar area kerja
   const [skel, setSkel] = useState(false)
   const [skelSt, setSkelSt] = useState(null)
-  const poseRef = useRef([])
+  const [live, setLive] = useState(null) // { left, right } pergelangan di area (frame sekarang)
+  const [checking, setChecking] = useState(null)
+  const layerRef = useRef(null)
   const getSrc = useCallback(() => pRef.current?.source?.(), [])
-  const onPose = useCallback((p) => { poseRef.current = p }, [])
   const [tut, setTut] = useState(false)
   const [drag, setDrag] = useState(null)
   const [range, setRange] = useState(null)
@@ -259,7 +265,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
   function label(n, c, v) {
     setElNo(n)
     const cur = segOf(n)
-    setSegN(n, { labels: { ...cur.labels, [c]: cur.labels[c] === v ? undefined : v } })
+    setSegN(n, { labels: { ...cur.labels, [c]: cur.labels[c] === v ? undefined : v }, ...(c === 'uk' ? { autoUk: false } : {}) })
   }
   function autoTimes() {
     setA((x) => {
@@ -301,22 +307,101 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
     notify(`${items.length} label dikirim ke Review & Validasi`)
   }
 
-  // alat tandai di atas video
+  // gambar 1 area kerja per poin urutan kerja
   const boxEvt = {
     onPointerDown: (e) => {
-      if (!tool || ro) return
+      if (tool !== 'area' || ro) return
       const r = e.currentTarget.getBoundingClientRect()
       const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
-      if (TOOLS.find((z) => z.k === tool).point) return setSegN(elNo, { area: [...(seg.area || []), { x: x * 100, y: y * 100, w: 0, h: 0, tag: tool, point: true }] })
       setDrag({ r, x0: x, y0: y, x1: x, y1: y })
     },
     onPointerMove: (e) => drag && setDrag((d) => ({ ...d, x1: (e.clientX - d.r.left) / d.r.width, y1: (e.clientY - d.r.top) / d.r.height })),
     onPointerUp: () => {
       if (!drag) return
-      const b = { x: Math.min(drag.x0, drag.x1) * 100, y: Math.min(drag.y0, drag.y1) * 100, w: Math.abs(drag.x1 - drag.x0) * 100, h: Math.abs(drag.y1 - drag.y0) * 100, tag: tool }
+      const b = { x: Math.min(drag.x0, drag.x1) * 100, y: Math.min(drag.y0, drag.y1) * 100, w: Math.abs(drag.x1 - drag.x0) * 100, h: Math.abs(drag.y1 - drag.y0) * 100, tag: 'area kerja' }
       setDrag(null)
-      if (b.w > 2 && b.h > 2) setSegN(elNo, { area: [...(seg.area || []), b] })
+      if (b.w > 2 && b.h > 2) { setSegN(elNo, { area: [b], hand: seg.hand || 'both', auto: null }); setTool(null) }
     },
+  }
+
+  // pergelangan (koordinat 0..1 dari sumber video) → apakah di dalam area (persen kotak player)
+  function wristIn(kp, area, src) {
+    const el = layerRef.current
+    if (!kp || kp[2] < 0.4 || !area || !el || !src) return null
+    const W = el.clientWidth, H = el.clientHeight
+    const w = src.videoWidth || src.width, h = src.videoHeight || src.height
+    const sc = Math.min(W / w, H / h)
+    const X = ((W - w * sc) / 2 + kp[0] * w * sc) / W * 100, Y = ((H - h * sc) / 2 + kp[1] * h * sc) / H * 100
+    return X >= area.x - AREA_MARGIN && X <= area.x + area.w + AREA_MARGIN && Y >= area.y - AREA_MARGIN && Y <= area.y + area.h + AREA_MARGIN
+  }
+  const onPose = useCallback((people) => {
+    const ar = segOf(elNo).area?.[0]
+    const p = people[0]
+    if (!ar || !p) return setLive(p ? { none: true } : null)
+    const src = getSrc()
+    setLive({ left: wristIn(p.kps[WRIST.left], ar, src), right: wristIn(p.kps[WRIST.right], ar, src) })
+  }, [elNo, a.segs, cyc]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handOk = (hand, l, r) => (hand === 'right' ? r : hand === 'left' ? l : hand === 'any' ? l || r : l && r)
+  // cek otomatis 1 poin: ambil frame tiap ±0,25 dtk di rentang poin, hitung lama pergelangan di area
+  async function autoCheck(n) {
+    const s = segOf(n), s0 = startOf(n), ar = s.area?.[0]
+    if (!ar || s0 == null || s.end == null) return notify('Tentukan waktu poin & gambar area kerja dulu', 'warn')
+    const hand = s.hand || 'both'
+    pRef.current.pause(); setRange(null)
+    const dur = s.end - s0
+    const step = Math.max(0.25, dur / 24)
+    let inL = 0, inR = 0, ok = 0, seen = 0, frames = 0
+    setChecking({ n, p: 0 })
+    for (let t = s0; t <= s.end; t += step) {
+      await seekFrame(t)
+      const src = getSrc()
+      const p = (await detectPose(src).catch(() => []))[0]
+      frames++
+      if (p) {
+        const l = wristIn(p.kps[WRIST.left], ar, src), r = wristIn(p.kps[WRIST.right], ar, src)
+        const need = hand === 'right' ? [r] : hand === 'left' ? [l] : [l, r]
+        if (need.some((x) => x !== null)) seen++
+        if (l) inL += step
+        if (r) inR += step
+        if (handOk(hand, !!l, !!r)) ok += step
+      }
+      setChecking({ n, p: Math.min(100, Math.round(((t - s0) / (dur || 1)) * 100)) })
+    }
+    setChecking(null)
+    const detail = `kanan ${dtk(inR)}, kiri ${dtk(inL)} di area`
+    let res
+    if (seen < Math.max(1, frames * 0.3)) res = { res: 'CEK', text: `Perlu dicek – pergelangan ${hand === 'right' ? 'kanan' : hand === 'left' ? 'kiri' : ''} tidak terlihat jelas` }
+    else if (ok >= Math.min(MIN_IN_AREA, dur * 0.5)) res = { res: 'OK', text: `OK – ${handName(hand).toLowerCase()} masuk area kerja (${detail})` }
+    else res = { res: 'NG', text: `NG – ${handName(hand).toLowerCase()} tidak masuk area kerja (${detail})` }
+    setA((x) => {
+      const k = `${cyc}|${n}`
+      const cur = x.segs[k] || EMPTY
+      const labels = { ...cur.labels }
+      let note = cur.note
+      // isi Urutan Kerja dari hasil cek bila masih kosong atau sebelumnya diisi oleh cek otomatis
+      const autoNote = (h) => `${handName(h)} tidak masuk area kerja`
+      if (res.res !== 'CEK' && cats.includes('uk') && (!labels.uk || cur.autoUk)) {
+        labels.uk = res.res
+        if (res.res === 'NG' && (!note?.trim() || cur.autoUk)) note = autoNote(hand)
+        if (res.res === 'OK' && cur.autoUk && note?.endsWith('tidak masuk area kerja')) note = ''
+        return { ...x, segs: { ...x.segs, [k]: { ...cur, labels, note, auto: res, autoUk: true } } }
+      }
+      return { ...x, segs: { ...x.segs, [k]: { ...cur, labels, note, auto: res } } }
+    })
+    pRef.current.seek(s0)
+    notify(`Poin ${n}: ${res.text}`, res.res === 'OK' ? 'ok' : 'warn')
+  }
+  function seekFrame(t) {
+    return new Promise((resolve) => {
+      const src = getSrc()
+      pRef.current.seek(t)
+      if (src?.tagName === 'VIDEO') {
+        const done = () => { src.removeEventListener('seeked', done); resolve() }
+        src.addEventListener('seeked', done)
+        setTimeout(done, 800)
+      } else requestAnimationFrame(() => requestAnimationFrame(resolve))
+    })
   }
   const playing = pRef.current?.playing?.()
   const togglePlay = () => { setRange(null); playing ? pRef.current.pause() : pRef.current.play(); setTimeout(() => force((v) => v + 1), 30) }
@@ -354,24 +439,22 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
       <div className="an4-grid">
         <div className="card pad-s an4-left">
           <Player ref={pRef} url={url} sim={a.video.sim} rate={rate} onTime={onTime} className="an-player">
-            <SkeletonLayer on={skel} getSource={getSrc} onStatus={setSkelSt} onResult={onPose} />
-            <div className={`box-layer ${tool ? 'on' : ''}`} {...boxEvt}>
-              {(seg.area || []).map((b, i) => b.point
-                ? <span key={i} className="apoint" style={{ left: `${b.x}%`, top: `${b.y}%` }}><span>{b.tag}</span></span>
-                : <div key={i} className={`abox ${TOOLS.find((z) => z.k === b.tag)?.cls || ''}`} style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}><span>{b.tag}</span></div>)}
+            <SkeletonLayer on={skel && !checking} getSource={getSrc} onStatus={setSkelSt} onResult={onPose} />
+            <div ref={layerRef} className={`box-layer ${tool ? 'on' : ''}`} {...boxEvt}>
+              {(seg.area || []).filter((b) => !b.point).slice(0, 1).map((b, i) => (
+                <div key={i} className={`abox area ${skel && live && !live.none ? (handOk(seg.hand || 'both', live.left, live.right) ? 'hit' : 'miss') : ''}`} style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}><span>Area kerja poin {elNo} · {handName(seg.hand)}</span></div>
+              ))}
               {drag && <div className="abox draw" style={{ left: `${Math.min(drag.x0, drag.x1) * 100}%`, top: `${Math.min(drag.y0, drag.y1) * 100}%`, width: `${Math.abs(drag.x1 - drag.x0) * 100}%`, height: `${Math.abs(drag.y1 - drag.y0) * 100}%` }} />}
             </div>
             {!ro && (
               <div className="vtools" role="toolbar" aria-label="Alat tandai di video">
-                {TOOLS.map((z) => (
-                  <button key={z.k} className={`${z.cls} ${tool === z.k ? 'on' : ''}`} aria-pressed={tool === z.k} onClick={() => { setTool(tool === z.k ? null : z.k); pRef.current?.pause(); setTimeout(() => force((v) => v + 1), 30) }}>
-                    <Icon name={z.point ? 'rec' : 'box'} size={13} /> {z.label}</button>
-                ))}
+                <button className={`t0 ${tool === 'area' ? 'on' : ''}`} aria-pressed={tool === 'area'} onClick={() => { setTool(tool === 'area' ? null : 'area'); pRef.current?.pause(); setTimeout(() => force((v) => v + 1), 30) }}>
+                  <Icon name="box" size={13} /> {seg.area?.length ? 'Ubah area kerja' : 'Area kerja'}</button>
                 <button className={`sk ${skel ? 'on' : ''}`} aria-pressed={skel} onClick={() => setSkel(!skel)} title="Deteksi skeleton operator (YOLO26n-pose)"><Icon name="user" size={13} /> Skeleton</button>
-                {seg.area?.length > 0 && <button className="del" onClick={() => setSegN(elNo, { area: [] })} aria-label="Hapus tanda"><Icon name="trash" size={13} /> {seg.area.length}</button>}
+                {seg.area?.length > 0 && <button className="del" onClick={() => setSegN(elNo, { area: [], auto: null })} aria-label="Hapus area kerja"><Icon name="trash" size={13} /></button>}
               </div>
             )}
-            {tool && <div className="box-hint">{TOOLS.find((z) => z.k === tool).point ? 'Ketuk posisi titik tekan' : `Seret untuk menandai ${tool}`} · ketuk alat lagi untuk selesai</div>}
+            {tool === 'area' && <div className="box-hint">Seret kotak area kerja poin {elNo} (tempat tangan harus berada)</div>}
           </Player>
           <div className="ctl">
             <button className="icon-btn lg" aria-label="Mundur 1 frame" onClick={() => pRef.current.seek(pRef.current.time() - 1 / 30)}><Icon name="frameprev" size={18} /></button>
@@ -400,16 +483,21 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
                 {!ro && <button className="btn outline" onClick={() => setStart(elNo)}><Icon name="bracketL" size={14} /> Mulai di sini</button>}
                 {!ro && <button className="btn primary" onClick={() => setEnd(elNo)}><Icon name="bracketR" size={14} /> Selesai di sini</button>}
               </div>
+              <div className="area-bar">
+                <span className="lbl-caps">Tangan wajib di area:</span>
+                <span className="seg sm" role="radiogroup" aria-label="Tangan wajib di area kerja">
+                  {HANDS.map((h) => <button key={h.k} role="radio" aria-checked={(sCur.hand || 'both') === h.k} disabled={ro} className={(sCur.hand || 'both') === h.k ? 'on' : ''} onClick={() => setSegN(elNo, { hand: h.k, auto: null })}>{h.label}</button>)}
+                </span>
+                {!sCur.area?.length && !ro && <button className="btn sm outline" onClick={() => { setTool('area'); pRef.current?.pause() }}><Icon name="box" size={12} /> Gambar area kerja</button>}
+                {sCur.area?.length > 0 && !ro && <button className="btn sm primary" disabled={!!checking || s0Cur == null || sCur.end == null} onClick={() => autoCheck(elNo)}>
+                  <Icon name="user" size={12} /> {checking?.n === elNo ? `Mengecek… ${checking.p}%` : 'Cek tangan otomatis'}</button>}
+              </div>
+              {sCur.auto && <div className={`auto-res ${sCur.auto.res.toLowerCase()}`}>{sCur.auto.text}</div>}
               {skel && (
                 <div className="skel-bar">
-                  <span className="grow">{!skelSt || skelSt.state === 'load' ? 'Memuat model YOLO26n-pose…' : skelSt.state === 'error' ? `Model gagal dimuat: ${skelSt.msg}` : skelSt.n ? `Skeleton: ${skelSt.n} orang terdeteksi · titik oranye = siku & pergelangan` : 'Belum ada orang terdeteksi di frame ini'}</span>
-                  {!ro && <button className="btn sm outline" disabled={!skelSt?.n} onClick={() => {
-                    const p = poseRef.current[0]
-                    if (!p) return
-                    setSegN(elNo, { pose: { t: now(), kps: p.kps.map((k) => k.map((x) => Math.round(x * 1000) / 1000)) } })
-                    notify(`Pose disimpan untuk poin ${elNo} (detik ${fmt1(now())})`)
-                  }}>Simpan pose ke poin {elNo}</button>}
-                  {sCur.pose && <span className="st-pill ok">Pose tersimpan · {fmt1(sCur.pose.t)}</span>}
+                  {!skelSt || skelSt.state === 'load' ? 'Memuat model YOLO26n-pose…' : skelSt.state === 'error' ? `Model gagal dimuat: ${skelSt.msg}` : !skelSt.n ? 'Belum ada orang terdeteksi di frame ini'
+                    : !sCur.area?.length ? `Skeleton: ${skelSt.n} orang terdeteksi · gambar area kerja untuk cek tangan`
+                      : live && !live.none ? <>Frame ini: tangan kanan {live.right == null ? 'tidak terlihat' : live.right ? 'di area ✓' : 'di luar area'} · tangan kiri {live.left == null ? 'tidak terlihat' : live.left ? 'di area ✓' : 'di luar area'}</> : 'Mendeteksi…'}
                 </div>
               )}
               {range && <div className="pill-ai">Memutar poin {elNo}: {fmt(range[0])}–{fmt(range[1])}</div>}
@@ -458,7 +546,8 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
                         </div>
                       )
                     })}
-                    <button className="btn ghost xs pt-mark" onClick={() => { select(e.no); setTool(tool || TOOLS[0].k) }} title="Tandai posisi tangan di video"><Icon name="box" size={12} /> {s.area?.length || 0}</button>
+                    <button className={`btn xs pt-mark ${s.area?.length ? 'ghost' : 'outline'}`} onClick={() => { select(e.no); if (!s.area?.length) setTool('area') }} title="Area kerja poin ini">
+                      <Icon name="box" size={12} /> {s.area?.length ? `${handName(s.hand)}${s.auto ? ` · ${s.auto.res}` : ''}` : 'Area'}</button>
                   </div>
                   {hasNg && <input className={`ng-note ${!s.note?.trim() ? 'need' : ''}`} onClick={(ev) => ev.stopPropagation()} disabled={ro} placeholder="Wajib: kenapa NG" value={s.note} onChange={(ev) => setSegN(e.no, { note: ev.target.value })} aria-label={`Catatan NG poin ${e.no}`} />}
                 </li>
