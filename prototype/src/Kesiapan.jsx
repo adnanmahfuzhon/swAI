@@ -2,7 +2,7 @@ import React from 'react'
 import { JOBS, MODELS, CAT_NAME, aiCats, aiVehicles, vehOf } from './data.js'
 
 /** Kesiapan Video AI per job × model kendaraan: posisi kamera, anotasi master, model aktif. */
-export default function Kesiapan({ aiModels, positions, review, annotations = [] }) {
+export default function Kesiapan({ aiModels, positions, review, annotations = [], go }) {
   const waiting = {}
   const seen = new Set()
   for (const r of review) {
@@ -30,8 +30,8 @@ export default function Kesiapan({ aiModels, positions, review, annotations = []
                   if (veh.includes(v)) return <td key={v}><span className="st-pill ok" title={m.version}>Master ✓</span><div className="muted xs">{m.masters?.[v]?.code || 'Data awal'}</div></td>
                   const w = waiting[`${j.id}|${v}`] || 0
                   const d = annotations.filter((a) => a.jobId === j.id && a.status === 'Draft' && a.cycles.some((c) => (c.model || a.model) === v)).length
-                  if (w) return <td key={v}><span className="st-pill warn">Menunggu review</span></td>
-                  if (d) return <td key={v}><span className="st-pill grey">Draft</span></td>
+                  if (w) return <td key={v}>{go ? <button className="st-pill warn btnlike" onClick={() => go('review')} title="Buka Review & Validasi">Menunggu review →</button> : <span className="st-pill warn">Menunggu review</span>}<div className="muted xs">belum jadi master</div></td>
+                  if (d) return <td key={v}><span className="st-pill grey">Draft</span><div className="muted xs">belum dikirim</div></td>
                   return <td key={v} className="muted xs">Belum ada</td>
                 })}
                 <td className="xs">{m ? aiCats(m).map((c) => CAT_NAME[c]).join(', ') : <span className="ai-none">Belum ada pembelajaran</span>}</td>

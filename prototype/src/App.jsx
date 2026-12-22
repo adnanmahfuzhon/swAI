@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Header } from './ui.jsx'
 import { usePersisted, resetAll } from './store.js'
-import { seedSchedule, SEED_POSITIONS, SEED_MODELS, SEED_DATASET, SEED_REVIEW, SEED_FINDINGS, aiVehicles, jobById } from './data.js'
+import { seedSchedule, SEED_POSITIONS, SEED_MODELS, SEED_DATASET, SEED_REVIEW, SEED_FINDINGS, aiVehicles, vehOf, dateStr, TODAY, jobById } from './data.js'
 import Jadwal from './Jadwal.jsx'
 import CheckSheet from './CheckSheet.jsx'
 import VideoFlow from './VideoFlow.jsx'
@@ -24,6 +24,33 @@ export default function App() {
   const [dataset, setDataset] = usePersisted('dataset', SEED_DATASET)
   const [queue, setQueue] = usePersisted('uploadQueue', [])
   const [toast, setToast] = useState(null)
+
+  // Migrasi aturan lama (min. 3 siklus): anotasi yang sudah disetujui tapi belum dilatih → langsung jadi master
+  useEffect(() => {
+    const pend = review.filter((r) => r.status === 'Valid' && !r.trained && r.source !== 'Konfirmasi observer')
+    if (!pend.length) return
+    const byJob = {}
+    for (const r of pend) (byJob[r.jobId] ||= []).push(r)
+    setAiModels((m) => {
+      const next = { ...m }
+      for (const [jobId, rs] of Object.entries(byJob)) {
+        const cur = m[jobId]
+        const vehs = [...new Set(rs.map(vehOf))]
+        const ann = annotations.find((a) => a.id === rs.find((r) => r.annId)?.annId)
+        const ver = cur ? cur.version.replace(/v(\d+)$/, (_, d) => `v${Number(d) + 1}`) : `swo-${jobById(jobId).name.toLowerCase().replace(/[^a-z]+/g, '-')}-v1`
+        next[jobId] = {
+          ...(cur || {}), version: ver, acc: cur?.acc || 0.76, nLabels: (cur?.nLabels || 0) + rs.length,
+          cats: [...new Set([...(cur ? cur.cats || ['uk', 'fs', 'kp'] : []), ...rs.map((r) => r.col)])],
+          vehicles: [...new Set([...aiVehicles(jobId, cur), ...vehs])],
+          masters: { ...(cur?.masters || {}), ...Object.fromEntries(vehs.filter((v) => !cur?.masters?.[v]).map((v) => [v, { annId: ann?.id || null, code: ann?.code || 'Anotasi disetujui', at: dateStr(TODAY) }])) },
+          trainedAt: `${dateStr(TODAY)}T${new Date().toTimeString().slice(0, 8)}`,
+        }
+      }
+      return next
+    })
+    const ids = new Set(pend.map((r) => r.id))
+    setReview((rs) => rs.map((r) => (ids.has(r.id) ? { ...r, trained: true } : r)))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = useCallback((name, params = {}) => { setRoute({ name, ...params }); window.scrollTo(0, 0) }, [setRoute])
   const notify = useCallback((msg, kind = 'ok') => setToast({ msg, kind, id: Date.now() }), [])

@@ -64,7 +64,10 @@ function Landing({ annotations, aiModels, positions, go, setPositions, notify, r
                   <td className="small">{cats.map((c) => CAT_NAME[c]).join(', ')}</td>
                   <td><span className="row gap-s"><span className="meter sm"><div className="ok" style={{ width: `${Math.min(100, (done / total) * 100)}%` }} /></span><span className="small">{done}/{total} poin</span></span></td>
                   <td><span className={`st-pill ${a.status === 'Draft' ? 'warn' : ['Final', 'Disetujui'].includes(a.status) ? 'ok' : 'blue'}`}>{a.status}</span></td>
-                  <td><button className={`btn sm ${a.status === 'Draft' ? 'primary' : 'ghost'}`} onClick={() => go('anotasi', { annId: a.id })}>{a.status === 'Draft' ? 'Lanjutkan' : 'Lihat'}</button></td>
+                  <td><span className="row gap-s">
+                    <button className={`btn sm ${a.status === 'Draft' ? 'primary' : 'ghost'}`} onClick={() => go('anotasi', { annId: a.id })}>{a.status === 'Draft' ? 'Lanjutkan' : 'Lihat'}</button>
+                    {a.status === 'Menunggu review' && <button className="btn sm outline" onClick={() => go('review')}>Review sekarang</button>}
+                  </span></td>
                 </tr>
               )
             })}
@@ -76,7 +79,7 @@ function Landing({ annotations, aiModels, positions, go, setPositions, notify, r
       <section className="card mt-s">
         <h2 className="sec-h">Kesiapan Video AI per job × model kendaraan</h2>
         <p className="muted small">Cukup 1 anotasi per job × model kendaraan. Setelah disetujui GL/SH, anotasi itu menjadi <b>master</b> dan AI langsung bisa dipakai di Rekam dengan Video AI.</p>
-        <Kesiapan aiModels={aiModels} positions={positions} review={review} annotations={annotations} />
+        <Kesiapan aiModels={aiModels} positions={positions} review={review} annotations={annotations} go={go} />
       </section>
       {tut && <Tutorial onClose={() => setTut(false)} />}
       {adding && <TambahModal onClose={() => setAdding(false)} positions={positions} setPositions={setPositions} aiModels={aiModels} go={go} notify={notify} />}

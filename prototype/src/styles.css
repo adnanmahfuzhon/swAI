@@ -672,3 +672,4 @@ textarea.need { border-color: #fda29b; background: #fff6f5; }
 .auto-res { font-size: 12px; font-weight: 600; border-radius: 8px; padding: 6px 10px; }
 .auto-res.ok { background: var(--success-s); color: var(--success); } .auto-res.ng { background: var(--danger-s); color: var(--danger); } .auto-res.cek { background: var(--warn-s); color: var(--warn); }
 .abox.area span { background: #e04f16; } .abox.area.hit span { background: #039855; } .abox.area.miss span { background: #d92d20; }
+.st-pill.btnlike { border: 0; cursor: pointer; min-height: 28px; }
