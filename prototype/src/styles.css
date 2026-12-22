@@ -660,3 +660,6 @@ textarea.need { border-color: #fda29b; background: #fff6f5; }
 .tm-okng b.ok { background: var(--success); border-color: var(--success); color: #fff; } .tm-okng b.ng { background: var(--danger); border-color: var(--danger); color: #fff; }
 .tm-flow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; color: var(--muted); }
 .tm-flow span { color: var(--text-2); }
+.player canvas.skel-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.vtools button.sk svg { color: #32d583; }
+.skel-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); background: #fff; border-radius: 8px; padding: 6px 8px; }

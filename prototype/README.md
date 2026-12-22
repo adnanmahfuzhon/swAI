@@ -66,3 +66,8 @@ Semua data (termasuk video di IndexedDB) tersimpan di browser. **Keluar Aplikasi
 | `src/sim.js` | Adegan simulasi & perbandingan gambar |
 | `src/data.js` | Data contoh |
 | `src/ui.jsx`, `src/store.js`, `src/PhotoInput.jsx` | Komponen UI, penyimpanan, upload foto |
+
+## Skeleton operator (YOLO26n-pose) – usulan
+- Di layar Anotasi, tombol **Skeleton** di atas video menjalankan YOLO26n-pose (Ultralytics, diekspor ke ONNX: `public/models/yolo26n-pose.onnx`) langsung di browser lewat onnxruntime-web.
+- Model memberi 17 titik tubuh COCO (sampai pergelangan, tanpa jari), jadi alat Tangan/Titik tekan tetap dipakai. "Simpan pose ke poin" menyimpan titik pose sebagai standar poin urutan kerja.
+- Lisensi: YOLO26 berlisensi AGPL-3.0. Untuk dipakai sebagai aplikasi internal perusahaan perlu Ultralytics Enterprise License (https://www.ultralytics.com/license).

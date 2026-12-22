@@ -156,6 +156,7 @@ export const Player = forwardRef(function Player({ url, sim, onTime, rate = 1, l
   }, [url, sim, loop, onTime, autoPlay])
 
   useImperativeHandle(ref, () => ({
+    source: () => (sim ? cRef.current : vRef.current),
     time: () => (sim ? st.current.t : vRef.current?.currentTime || 0),
     duration: () => (sim ? sim.duration : vRef.current?.duration || 0),
     seek: (t) => {

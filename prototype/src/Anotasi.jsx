@@ -8,6 +8,7 @@ import { useVideoUrl, uid } from './store.js'
 import { FotoModal } from './PosisiKamera.jsx'
 import Kesiapan from './Kesiapan.jsx'
 import Tutorial from './Tutorial.jsx'
+import SkeletonLayer from './Skeleton.jsx'
 
 const ANNOTATOR = 'Kristanto (GL)'
 const CATS = SW_COLS.map((c) => c.key) // uk, fs, kp
@@ -181,6 +182,11 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
   const [cyc, setCyc] = useState(a.cycles[0]?.c || 1)
   const [elNo, setElNo] = useState(1)
   const [tool, setTool] = useState(null)
+  const [skel, setSkel] = useState(false)
+  const [skelSt, setSkelSt] = useState(null)
+  const poseRef = useRef([])
+  const getSrc = useCallback(() => pRef.current?.source?.(), [])
+  const onPose = useCallback((p) => { poseRef.current = p }, [])
   const [tut, setTut] = useState(false)
   const [drag, setDrag] = useState(null)
   const [range, setRange] = useState(null)
@@ -348,6 +354,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
       <div className="an4-grid">
         <div className="card pad-s an4-left">
           <Player ref={pRef} url={url} sim={a.video.sim} rate={rate} onTime={onTime} className="an-player">
+            <SkeletonLayer on={skel} getSource={getSrc} onStatus={setSkelSt} onResult={onPose} />
             <div className={`box-layer ${tool ? 'on' : ''}`} {...boxEvt}>
               {(seg.area || []).map((b, i) => b.point
                 ? <span key={i} className="apoint" style={{ left: `${b.x}%`, top: `${b.y}%` }}><span>{b.tag}</span></span>
@@ -360,6 +367,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
                   <button key={z.k} className={`${z.cls} ${tool === z.k ? 'on' : ''}`} aria-pressed={tool === z.k} onClick={() => { setTool(tool === z.k ? null : z.k); pRef.current?.pause(); setTimeout(() => force((v) => v + 1), 30) }}>
                     <Icon name={z.point ? 'rec' : 'box'} size={13} /> {z.label}</button>
                 ))}
+                <button className={`sk ${skel ? 'on' : ''}`} aria-pressed={skel} onClick={() => setSkel(!skel)} title="Deteksi skeleton operator (YOLO26n-pose)"><Icon name="user" size={13} /> Skeleton</button>
                 {seg.area?.length > 0 && <button className="del" onClick={() => setSegN(elNo, { area: [] })} aria-label="Hapus tanda"><Icon name="trash" size={13} /> {seg.area.length}</button>}
               </div>
             )}
@@ -392,6 +400,18 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
                 {!ro && <button className="btn outline" onClick={() => setStart(elNo)}><Icon name="bracketL" size={14} /> Mulai di sini</button>}
                 {!ro && <button className="btn primary" onClick={() => setEnd(elNo)}><Icon name="bracketR" size={14} /> Selesai di sini</button>}
               </div>
+              {skel && (
+                <div className="skel-bar">
+                  <span className="grow">{!skelSt || skelSt.state === 'load' ? 'Memuat model YOLO26n-pose…' : skelSt.state === 'error' ? `Model gagal dimuat: ${skelSt.msg}` : skelSt.n ? `Skeleton: ${skelSt.n} orang terdeteksi · titik oranye = siku & pergelangan` : 'Belum ada orang terdeteksi di frame ini'}</span>
+                  {!ro && <button className="btn sm outline" disabled={!skelSt?.n} onClick={() => {
+                    const p = poseRef.current[0]
+                    if (!p) return
+                    setSegN(elNo, { pose: { t: now(), kps: p.kps.map((k) => k.map((x) => Math.round(x * 1000) / 1000)) } })
+                    notify(`Pose disimpan untuk poin ${elNo} (detik ${fmt1(now())})`)
+                  }}>Simpan pose ke poin {elNo}</button>}
+                  {sCur.pose && <span className="st-pill ok">Pose tersimpan · {fmt1(sCur.pose.t)}</span>}
+                </div>
+              )}
               {range && <div className="pill-ai">Memutar poin {elNo}: {fmt(range[0])}–{fmt(range[1])}</div>}
             </div>
           )}
@@ -422,7 +442,7 @@ function Editor({ a, setA, onBack, aiModels, setReview, notify, positions }) {
                   <div className="pt-top">
                     <span className={`seq-n ${st(s)}`}>{isDone(s, cats) ? <Icon name={st(s) === 'ng' ? 'x' : 'check'} size={12} stroke={3} /> : e.no}</span>
                     <div className="grow"><b>{e.kata}</b> {e.name}
-                      <div className="muted xs tnum">{s0 != null ? fmt1(s0) : '--'} → {s.end != null ? fmt1(s.end) : '--'} · {e.eis}</div></div>
+                      <div className="muted xs tnum">{s0 != null ? fmt1(s0) : '--'} → {s.end != null ? fmt1(s.end) : '--'} · {e.eis}{s.pose ? ' · pose ✓' : ''}</div></div>
                     <button className="btn ghost xs" disabled={s0 == null || s.end == null} onClick={(ev) => { ev.stopPropagation(); playEl(e.no) }} aria-label={`Putar poin ${e.no}`}><Icon name="play" size={11} /></button>
                   </div>
                   <div className="pt-cats" onClick={(ev) => ev.stopPropagation()}>
