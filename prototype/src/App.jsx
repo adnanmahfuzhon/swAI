@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Header } from './ui.jsx'
 import { usePersisted, resetAll } from './store.js'
-import { seedSchedule, SEED_POSITIONS, SEED_MODELS, SEED_DATASET, SEED_REVIEW, SEED_FINDINGS, SEED_LEARN, aiVehicles, jobById } from './data.js'
+import { seedSchedule, SEED_POSITIONS, SEED_MODELS, SEED_DATASET, SEED_REVIEW, SEED_FINDINGS, aiVehicles, jobById } from './data.js'
 import Jadwal from './Jadwal.jsx'
 import CheckSheet from './CheckSheet.jsx'
 import VideoFlow from './VideoFlow.jsx'
@@ -23,7 +23,6 @@ export default function App() {
   const [review, setReview] = usePersisted('review', SEED_REVIEW)
   const [dataset, setDataset] = usePersisted('dataset', SEED_DATASET)
   const [queue, setQueue] = usePersisted('uploadQueue', [])
-  const [learn, setLearn] = usePersisted('learn', SEED_LEARN)
   const [toast, setToast] = useState(null)
 
   const go = useCallback((name, params = {}) => { setRoute({ name, ...params }); window.scrollTo(0, 0) }, [setRoute])
@@ -45,13 +44,13 @@ export default function App() {
     const model = aiModels[jobId]
     const vehicles = aiVehicles(jobId, model)
     const covered = !!model && (!veh || vehicles.includes(veh))
-    return { ok: pos.length > 0 && covered, pos, model, vehicles, covered, veh, cycles: veh ? learn[`${jobId}|${veh}`] || 0 : 0 }
-  }, [positions, aiModels, learn])
+    return { ok: pos.length > 0 && covered, pos, model, vehicles, covered, veh }
+  }, [positions, aiModels])
 
   const ctx = {
     go, notify, route, schedule, setSchedule, obs, setObs, updObs, signs, setSigns, findings, setFindings,
     positions, setPositions, aiModels, setAiModels, annotations, setAnnotations, review, setReview,
-    dataset, setDataset, queue, setQueue, aiReady, learn, setLearn,
+    dataset, setDataset, queue, setQueue, aiReady,
   }
 
   let page

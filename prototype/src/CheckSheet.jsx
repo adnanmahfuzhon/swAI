@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Icon, AiChip, SaveWarn } from './ui.jsx'
 import PhotoInput from './PhotoInput.jsx'
 import { VideoPanel, frameAt } from './Evidence.jsx'
-import { JOBS, MODELS, OBSERVER, SHIFT, ORG, SW_COLS, M3_COLS, TEMUAN_3M, MONTH, YEAR, elementsOf, jobById, aiCats, MIN_CYCLES, vehOf } from './data.js'
+import { JOBS, MODELS, OBSERVER, SHIFT, ORG, SW_COLS, M3_COLS, TEMUAN_3M, MONTH, YEAR, elementsOf, jobById, aiCats, vehOf } from './data.js'
 import { obsKey, emptyObs, validatePart } from './obs.js'
 import { videoDb, useVideoUrl, uid } from './store.js'
 
@@ -256,14 +256,13 @@ function AiSteps({ ready, jobId, annotations, review, go }) {
   const veh = ready.veh
   const anns = annotations.filter((a) => a.jobId === jobId && (!veh || a.cycles.some((c) => (c.model || a.model) === veh)))
   const draft = anns.filter((a) => a.status === 'Draft').length
-  const waitCycles = new Set(review.filter((r) => r.jobId === jobId && r.status === 'Menunggu' && (!veh || vehOf(r) === veh)).map((r) => `${r.annId || r.source}|${r.cycle || 1}`)).size
-  const ok = ready.cycles
+  const waiting = new Set(review.filter((r) => r.jobId === jobId && r.status === 'Menunggu' && (!veh || vehOf(r) === veh)).map((r) => r.annId || r.source)).size
   const steps = [
     { done: ready.pos.length > 0, title: 'Master posisi kamera', info: ready.pos.length ? `${ready.pos.length} posisi Active` : 'Belum ada posisi Active', btn: 'Atur posisi', to: () => go('posisi') },
-    { done: ready.covered || ok + waitCycles >= MIN_CYCLES, title: `Anotasi min. ${MIN_CYCLES} siklus${veh ? ` model ${veh}` : ''}`,
-      info: ready.covered ? 'Sudah cukup' : `${ok}/${MIN_CYCLES} siklus disetujui${waitCycles ? ` · ${waitCycles} menunggu review` : ''}${draft ? ` · ${draft} draft` : ''}`,
+    { done: ready.covered || waiting > 0, title: `Anotasi 1 siklus${veh ? ` model ${veh}` : ''}`,
+      info: ready.covered ? 'Master sudah ada' : waiting ? 'Sudah dikirim, menunggu review' : draft ? `${draft} anotasi masih draft` : 'Belum ada anotasi',
       btn: draft ? 'Lanjutkan anotasi' : 'Tambah anotasi', to: () => go('anotasi') },
-    { done: ready.covered, title: 'Review GL/SH → AI dilatih otomatis', info: ready.covered ? `Model ${ready.model.version} aktif` : waitCycles ? `${waitCycles} siklus menunggu disetujui` : 'Belum ada yang perlu direview', btn: 'Buka Review', to: () => go('review') },
+    { done: ready.covered, title: 'Disetujui GL/SH → jadi master', info: ready.covered ? `Model ${ready.model.version} aktif` : waiting ? 'Menunggu disetujui' : 'Belum ada yang perlu direview', btn: 'Buka Review', to: () => go('review') },
   ]
   const next = steps.findIndex((x) => !x.done)
   return (

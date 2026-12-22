@@ -1,14 +1,14 @@
 import React from 'react'
-import { JOBS, MODELS, MIN_CYCLES, CAT_NAME, aiCats, aiVehicles, vehOf } from './data.js'
+import { JOBS, MODELS, CAT_NAME, aiCats, aiVehicles, vehOf } from './data.js'
 
-/** Kesiapan Video AI per job × model kendaraan: posisi kamera, siklus anotasi disetujui, model aktif. */
-export default function Kesiapan({ aiModels, positions, learn, review }) {
+/** Kesiapan Video AI per job × model kendaraan: posisi kamera, anotasi master, model aktif. */
+export default function Kesiapan({ aiModels, positions, review, annotations = [] }) {
   const waiting = {}
   const seen = new Set()
   for (const r of review) {
     if (r.status !== 'Menunggu') continue
     const k = `${r.jobId}|${vehOf(r)}`
-    const c = `${k}|${r.annId || r.source}|${r.cycle || 1}`
+    const c = `${k}|${r.annId || r.source}`
     if (seen.has(c)) continue
     seen.add(c)
     waiting[k] = (waiting[k] || 0) + 1
@@ -27,16 +27,12 @@ export default function Kesiapan({ aiModels, positions, learn, review }) {
                 <td><b>{j.name}</b><div className="muted xs">{j.pos}</div></td>
                 <td>{pos ? <span className="st-pill ok">{pos} aktif</span> : <span className="st-pill grey">Belum diatur</span>}</td>
                 {MODELS.map((v) => {
-                  if (veh.includes(v)) return <td key={v}><span className="st-pill ok" title={m.version}>AI siap</span></td>
-                  const n = learn[`${j.id}|${v}`] || 0
+                  if (veh.includes(v)) return <td key={v}><span className="st-pill ok" title={m.version}>Master ✓</span><div className="muted xs">{m.masters?.[v]?.code || 'Data awal'}</div></td>
                   const w = waiting[`${j.id}|${v}`] || 0
-                  if (!n && !w) return <td key={v} className="muted xs">Belum ada</td>
-                  return (
-                    <td key={v}>
-                      <span className="meter sm"><div className="ok" style={{ width: `${Math.min(100, (n / MIN_CYCLES) * 100)}%` }} /></span>
-                      <div className="xs">{n}/{MIN_CYCLES} siklus{w ? <span className="txt-warn"> · {w} review</span> : ''}</div>
-                    </td>
-                  )
+                  const d = annotations.filter((a) => a.jobId === j.id && a.status === 'Draft' && a.cycles.some((c) => (c.model || a.model) === v)).length
+                  if (w) return <td key={v}><span className="st-pill warn">Menunggu review</span></td>
+                  if (d) return <td key={v}><span className="st-pill grey">Draft</span></td>
+                  return <td key={v} className="muted xs">Belum ada</td>
                 })}
                 <td className="xs">{m ? aiCats(m).map((c) => CAT_NAME[c]).join(', ') : <span className="ai-none">Belum ada pembelajaran</span>}</td>
               </tr>

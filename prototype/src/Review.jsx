@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { Icon, PageBar, Modal, fmt } from './ui.jsx'
 import { Player } from './cam.jsx'
-import { CAT_NAME, MIN_CYCLES, elementsOf, jobById, dateStr, TODAY, aiVehicles, vehOf } from './data.js'
+import { CAT_NAME, elementsOf, jobById, dateStr, TODAY, aiVehicles, vehOf } from './data.js'
 import { buildTemplate } from './ai.js'
 import { useVideoUrl } from './store.js'
 import Kesiapan from './Kesiapan.jsx'
@@ -12,7 +12,7 @@ const groupKey = (r) => r.annId || `${r.source || 'Label'}|${r.jobId}`
 
 /** B2 – Review per anotasi (validator SH): setujui sekali, AI dilatih otomatis bila siklus cukup. */
 export default function Review(p) {
-  const { review, setReview, dataset, setDataset, aiModels, setAiModels, annotations, setAnnotations, learn, setLearn, positions, notify } = p
+  const { review, setReview, dataset, setDataset, aiModels, setAiModels, annotations, setAnnotations, positions, notify } = p
   const [tab, setTab] = useState('pending')
   const [training, setTraining] = useState(null)
   const [clip, setClip] = useState(null)
@@ -30,7 +30,14 @@ export default function Review(p) {
   const done = groups.filter((g) => !g.pending)
   const waiting = review.filter((r) => r.status === 'Menunggu').length
 
-  function approve(g, edit, rejected) {
+  const [ask, setAsk] = useState(null) // konfirmasi ganti master
+
+  function approve(g, edit, rejected, confirmed) {
+    const vehsOf = g.items.filter((r) => r.status === 'Menunggu' && !rejected[r.id]).map(vehOf)
+    const known0 = aiVehicles(g.jobId, aiModels[g.jobId])
+    const replace = [...new Set(vehsOf)].filter((v) => known0.includes(v))
+    const feedback = g.source === 'Konfirmasi observer' // koreksi observer: menambah data latih, bukan master
+    if (replace.length && !confirmed && !feedback) return setAsk({ g, edit, rejected, replace })
     const items = g.items.filter((r) => r.status === 'Menunggu')
     const valid = items.filter((r) => !rejected[r.id]).map((r) => ({ ...r, label: edit[r.id] || r.label }))
     const nRej = items.length - valid.length
@@ -40,18 +47,10 @@ export default function Review(p) {
     const agree = valid.filter((r) => r.label === r.ai).length
     setDataset((d) => ({ ...d, valid: d.valid + valid.length, rejected: d.rejected + nRej, acc: valid.length ? Math.round(((d.acc * d.valid + agree) / (d.valid + valid.length)) * 1000) / 1000 : d.acc }))
 
-    // hitung siklus per model kendaraan
-    const cyc = {}
-    for (const k of new Set(valid.map((r) => `${vehOf(r)}|${r.cycle || 1}`))) { const v = k.split('|')[0]; cyc[v] = (cyc[v] || 0) + 1 }
-    const nextLearn = { ...learn }
-    for (const [v, n] of Object.entries(cyc)) nextLearn[`${g.jobId}|${v}`] = (nextLearn[`${g.jobId}|${v}`] || 0) + n
-    setLearn(nextLearn)
-    const cur = aiModels[g.jobId]
-    const known = aiVehicles(g.jobId, cur)
-    const trainVeh = Object.keys(cyc).filter((v) => known.includes(v) || nextLearn[`${g.jobId}|${v}`] >= MIN_CYCLES)
-    const short = Object.keys(cyc).filter((v) => !trainVeh.includes(v))
-    if (trainVeh.length) autoTrain(g.jobId, trainVeh, valid)
-    else if (valid.length) notify(`Anotasi disetujui. ${short.map((v) => `${v}: ${nextLearn[`${g.jobId}|${v}`]}/${MIN_CYCLES} siklus`).join(', ')}. Butuh ${MIN_CYCLES} siklus sebelum AI dilatih.`, 'warn')
+    // 1 anotasi yang disetujui = master job × model kendaraan → AI langsung dilatih
+    const vehs = [...new Set(valid.map(vehOf))].filter((v) => !feedback || known0.includes(v))
+    if (valid.length && vehs.length) autoTrain(g.jobId, vehs, valid, feedback ? null : g)
+    else if (valid.length) notify('Koreksi observer disimpan sebagai data latih', 'ok')
     else notify('Semua label ditolak', 'warn')
   }
 
@@ -63,7 +62,7 @@ export default function Review(p) {
     notify('Anotasi dikembalikan ke annotator', 'warn')
   }
 
-  function autoTrain(jobId, vehs, valid) {
+  function autoTrain(jobId, vehs, valid, g) {
     setTraining({ jobId, vehs, p: 0 })
     let pr = 0
     const id = setInterval(() => {
@@ -80,12 +79,14 @@ export default function Review(p) {
         version: ver, acc: Math.round(acc * 100) / 100, nLabels: (cur?.nLabels || 0) + valid.length,
         cats: [...new Set([...(cur ? cur.cats || ['uk', 'fs', 'kp'] : []), ...valid.map((r) => r.col)])],
         vehicles: [...new Set([...aiVehicles(jobId, cur), ...vehs])],
+        masters: !g ? cur?.masters : { ...(cur?.masters || {}), ...Object.fromEntries(vehs.map((v) => [v, { annId: g?.annId || null, code: g ? title(g) : '-', at: dateStr(TODAY) }])) },
+        masterHistory: !g ? cur?.masterHistory : [...(cur?.masterHistory || []), ...vehs.filter((v) => cur?.masters?.[v] || aiVehicles(jobId, cur).includes(v)).map((v) => ({ veh: v, ...(cur?.masters?.[v] || { code: 'Data awal' }), until: dateStr(TODAY) }))],
         trainedAt: `${dateStr(TODAY)}T${new Date().toTimeString().slice(0, 8)}`, template: tpl,
       } }))
       const vids = new Set(valid.map((r) => r.id))
       setReview((rs) => rs.map((r) => (vids.has(r.id) ? { ...r, trained: true } : r)))
       setTraining(null)
-      notify(`AI dilatih otomatis: ${ver} · ${vehs.join(', ')} siap dipakai di Rekam dengan Video AI`)
+      notify(g ? `Master ${vehs.join(', ')} disimpan · AI dilatih otomatis (${ver}) dan siap dipakai di Rekam dengan Video AI` : `Koreksi observer dipakai melatih ulang AI (${ver})`)
     }, 100)
   }
 
@@ -134,10 +135,24 @@ export default function Review(p) {
 
       <section className="card mt">
         <h2 className="sec-h">Kesiapan Video AI per job × model kendaraan</h2>
-        <p className="muted small">AI dilatih otomatis setelah anotasi disetujui dan tiap model kendaraan punya minimal {MIN_CYCLES} siklus. Model yang sudah dipelajari langsung dilatih ulang setiap ada anotasi baru yang disetujui.</p>
-        <Kesiapan aiModels={aiModels} positions={positions} learn={learn} review={review} />
+        <p className="muted small">Satu anotasi yang disetujui menjadi <b>master</b> untuk job × model kendaraan itu, lalu AI langsung dilatih. Tiap job × model hanya punya 1 master aktif. Anotasi baru yang disetujui menggantikan master lama (setelah konfirmasi), dan master lama disimpan sebagai riwayat.</p>
+        <Kesiapan aiModels={aiModels} positions={positions} review={review} annotations={annotations} />
       </section>
       {clip && <ClipModal r={clip} onClose={() => setClip(null)} />}
+      {ask && (
+        <Modal onClose={() => setAsk(null)}>
+          <div className="m-head"><h2>Ganti master?</h2><button className="icon-btn" onClick={() => setAsk(null)} aria-label="Tutup"><Icon name="x" /></button></div>
+          <div className="m-body">
+            <p>{jobById(ask.g.jobId).name} model <b>{ask.replace.join(', ')}</b> sudah punya master ({ask.replace.map((v) => aiModels[ask.g.jobId]?.masters?.[v]?.code || 'Data awal').join(', ')}).</p>
+            <p>Kalau disetujui, <b>{title(ask.g)}</b> menjadi master baru dan AI dilatih ulang. Master lama disimpan sebagai riwayat.</p>
+          </div>
+          <div className="m-foot row gap-s">
+            <span className="grow" />
+            <button className="btn ghost" onClick={() => setAsk(null)}>Batal</button>
+            <button className="btn success" onClick={() => { const x = ask; setAsk(null); approve(x.g, x.edit, x.rejected, true) }}>Jadikan master baru</button>
+          </div>
+        </Modal>
+      )}
     </main>
   )
 }

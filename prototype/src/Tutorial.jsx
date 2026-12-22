@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Icon, Modal } from './ui.jsx'
-import { MIN_CYCLES } from './data.js'
 
 const Ok = () => <span className="tm-okng"><b className="ok">OK</b><b>NG</b></span>
 const Ng = () => <span className="tm-okng"><b>OK</b><b className="ng">NG</b></span>
@@ -20,8 +19,8 @@ const STEPS = [
     mock: <div className="tm-list"><div><b>1 CHECK Harigami</b><Ok /><Ok /></div><div className="ng"><b>2 PICK UP part</b><Ok /><Ng /></div><i>Catatan: tangan kiri tidak menahan part</i></div> },
   { icon: 'box', title: 'Gambar area kerja & pilih tangan', text: 'Untuk tiap poin, tekan "Gambar area kerja" lalu seret kotak di video: tempat tangan harus berada. Pilih tangan yang wajib masuk area (kedua tangan, kanan, kiri, atau salah satu). "Cek tangan otomatis" memakai skeleton YOLO26n-pose: kalau tangan tidak masuk area, Urutan Kerja otomatis NG.',
     mock: <div className="tm-cam tm-draw"><span className="tm-tools"><b className="on">Area kerja</b><b>Skeleton</b></span><i className="tm-box" /><i className="tm-dot" /></div> },
-  { icon: 'sparkle', title: 'Kirim untuk review → AI belajar', text: `Setelah semua poin di 1 siklus dinilai, tekan "Kirim untuk Review". GL/SH menyetujui di Review & Validasi. Setelah tiap model kendaraan punya minimal ${MIN_CYCLES} siklus yang disetujui, AI dilatih otomatis dan tombol "Rekam dengan Video AI" muncul di check sheet.`,
-    mock: <div className="tm-flow"><span>Kirim untuk Review</span><Icon name="next" size={14} /><span>GL/SH setujui</span><Icon name="next" size={14} /><span>{MIN_CYCLES} siklus</span><Icon name="next" size={14} /><span className="on">AI siap</span></div> },
+  { icon: 'sparkle', title: 'Kirim untuk review → AI belajar', text: 'Setelah semua poin di 1 siklus dinilai, tekan "Kirim untuk Review". Setelah GL/SH menyetujui, anotasi itu menjadi master untuk job × model kendaraan tersebut, AI langsung dilatih, dan tombol "Rekam dengan Video AI" muncul di check sheet. Cukup 1 anotasi per job × model.',
+    mock: <div className="tm-flow"><span>Kirim untuk Review</span><Icon name="next" size={14} /><span>GL/SH setujui</span><Icon name="next" size={14} /><span>Jadi master</span><Icon name="next" size={14} /><span className="on">AI siap</span></div> },
 ]
 
 /** Tutorial membuat anotasi: modal carousel langkah demi langkah. */

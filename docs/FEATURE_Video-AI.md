@@ -59,7 +59,7 @@ Permintaan Adnan: AI dinilai dari **inputan anotasi**. Rancangan di prototipe (`
 | No | Aturan (usulan) |
 |---|---|
 | AN-01 | Menu **Anotasi Video AI** (SH/GL): upload video 1 cycle job atau pilih rekaman observasi, lalu tandai **Mulai–Selesai tiap elemen kerja** dan label **OK/NG per item check** (Urutan Kerja, FS, Key Point mata/tangan/kaki, Muri, Mura, Muda). Simpan Draft / Final. |
-| AN-02 | Model AI **per job**. Tombol **Latih Model** aktif bila ada minimal **3 anotasi Final** untuk job tsb. Hasil: versi model (mis. `swo-j01-v2`), jumlah video latih, akurasi validasi. |
+| AN-02 | Model AI per **job × model kendaraan**. Cukup **1 anotasi (1 siklus)** yang disetujui GL/SH; anotasi itu menjadi **master** dan AI langsung dilatih otomatis (tanpa tombol Latih). Tiap job × model hanya punya 1 master aktif; anotasi baru yang disetujui menggantikan master lama setelah konfirmasi, master lama disimpan sebagai riwayat. Koreksi observer hanya menambah data latih, tidak mengganti master. (revisi 22-12-2026, usulan Adnan) |
 | AN-03 | Tanpa model terlatih, Video AI tetap jalan tetapi confidence rendah (banyak "Tidak Terdeteksi") dan segmen elemen dibagi rata. |
 | AN-04 | Dengan model, segmen waktu elemen di video mengikuti **template anotasi**, dan pola NG di anotasi menjadi acuan penilaian. |
 | AN-05 | Hasil AI yang dikonfirmasi observer (Terapkan ke Checksheet, termasuk override) otomatis tersimpan sebagai anotasi **Feedback observer** → dipakai saat **Latih Ulang**. |

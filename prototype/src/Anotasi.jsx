@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Player } from './cam.jsx'
 import { Icon, PageBar, Modal, fmt, fmt1, dtk } from './ui.jsx'
 import { refImageFor } from './sim.js'
-import { JOBS, MODELS, SW_COLS, ORG, TODAY, CAT_NAME, MIN_CYCLES, aiCats, elementsOf, jobById } from './data.js'
+import { JOBS, MODELS, SW_COLS, ORG, TODAY, CAT_NAME, aiCats, elementsOf, jobById } from './data.js'
 import { analyze } from './ai.js'
 import { useVideoUrl, uid } from './store.js'
 import { FotoModal } from './PosisiKamera.jsx'
@@ -38,7 +38,7 @@ function isDone(s, cats) {
 }
 
 // ---------------- Daftar anotasi + status pembelajaran AI ----------------
-function Landing({ annotations, aiModels, positions, go, setPositions, notify, learn, review }) {
+function Landing({ annotations, aiModels, positions, go, setPositions, notify, review }) {
   const [adding, setAdding] = useState(false)
   const [tut, setTut] = useState(false)
   return (
@@ -75,8 +75,8 @@ function Landing({ annotations, aiModels, positions, go, setPositions, notify, l
 
       <section className="card mt-s">
         <h2 className="sec-h">Kesiapan Video AI per job × model kendaraan</h2>
-        <p className="muted small">AI bisa dipakai di Rekam dengan Video AI setelah tiap model kendaraan punya minimal {MIN_CYCLES} siklus anotasi yang disetujui GL/SH. Setelah disetujui, AI dilatih otomatis.</p>
-        <Kesiapan aiModels={aiModels} positions={positions} learn={learn} review={review} />
+        <p className="muted small">Cukup 1 anotasi per job × model kendaraan. Setelah disetujui GL/SH, anotasi itu menjadi <b>master</b> dan AI langsung bisa dipakai di Rekam dengan Video AI.</p>
+        <Kesiapan aiModels={aiModels} positions={positions} review={review} annotations={annotations} />
       </section>
       {tut && <Tutorial onClose={() => setTut(false)} />}
       {adding && <TambahModal onClose={() => setAdding(false)} positions={positions} setPositions={setPositions} aiModels={aiModels} go={go} notify={notify} />}
